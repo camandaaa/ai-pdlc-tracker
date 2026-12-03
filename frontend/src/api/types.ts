@@ -52,6 +52,34 @@ export interface ChatResponse {
   hint_level: number
 }
 
+// ---------- Артефакты ----------
+
+export interface IkrArtifact {
+  problem: string
+  ikr: string
+  idea: string
+}
+
+export interface GoalCriteria {
+  specific: boolean
+  measurable: boolean
+  achievable: boolean
+  relevant: boolean
+  time_bound: boolean
+  evaluated: boolean
+  reviewed: boolean
+}
+
+export interface Goal {
+  text: string
+  criteria: GoalCriteria
+  comment: string
+}
+
+export interface GoalsArtifact {
+  goals: Goal[]
+}
+
 export interface Message {
   id: number
   stage: string

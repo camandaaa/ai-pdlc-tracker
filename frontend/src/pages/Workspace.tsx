@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
 import type { Mode, Project } from '../api/types'
+import { ArtifactPanel } from '../components/artifacts/ArtifactPanel'
 import { Chat, type ChatMessage } from '../components/Chat'
 import { ModeToggle } from '../components/ModeToggle'
 import { StageSidebar } from '../components/StageSidebar'
@@ -97,7 +98,7 @@ export function Workspace() {
 
   return (
     <div className="flex h-screen">
-      <aside className="flex w-64 shrink-0 flex-col border-r border-slate-200 bg-white p-4">
+      <aside className="flex w-56 shrink-0 flex-col border-r border-slate-200 bg-white p-4 lg:w-64">
         <Link to="/" className="px-3 text-lg font-semibold">
           {PRODUCT_NAME}
         </Link>
@@ -116,7 +117,7 @@ export function Workspace() {
             {!isLast && (
               <button
                 onClick={() => changeStage(() => api.nextStage(projectId))}
-                className={`rounded-lg px-4 py-1.5 text-sm font-medium ${
+                className={`rounded-lg px-4 py-1.5 text-sm font-medium whitespace-nowrap ${
                   readyForNext ? 'bg-emerald-600 text-white' : 'border border-slate-300 text-slate-600 hover:bg-slate-50'
                 }`}
                 title={readyForNext ? 'Тренер считает, что этап готов' : 'Тренер ещё не подтвердил готовность этапа'}
@@ -127,14 +128,17 @@ export function Workspace() {
           </div>
         </header>
 
-        <div className="min-h-0 flex-1">
-          <Chat
-            messages={messages}
-            sending={sending}
-            error={chatError}
-            onSend={send}
-            respondent={project.substep === 'respondent'}
-          />
+        <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div className="min-h-0 min-w-0 flex-1">
+            <Chat
+              messages={messages}
+              sending={sending}
+              error={chatError}
+              onSend={send}
+              respondent={project.substep === 'respondent'}
+            />
+          </div>
+          <ArtifactPanel stage={project.stage} artifact={project.artifacts[project.stage]} />
         </div>
       </main>
     </div>

@@ -13,7 +13,7 @@ export function ModeToggle({ mode, onChange }: { mode: Mode; onChange: (mode: Mo
           key={o.value}
           title={o.hint}
           onClick={() => onChange(o.value)}
-          className={`rounded-md px-3 py-1.5 transition ${
+          className={`rounded-md px-3 py-1.5 whitespace-nowrap transition ${
             mode === o.value ? 'bg-white font-medium shadow-sm' : 'text-slate-500 hover:text-slate-800'
           }`}
         >

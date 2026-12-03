@@ -20,6 +20,36 @@ const STAGES: Omit<Stage, 'status'>[] = [
   { key: 'sprint', title: 'Спринт', substeps: [] },
 ]
 
+const ALL_CRITERIA = {
+  specific: true, measurable: true, achievable: true, relevant: true,
+  time_bound: true, evaluated: true, reviewed: true,
+}
+
+const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
+  ikr: {
+    problem: 'Первокурсники тратят первые недели на поиск аудиторий и расписания',
+    ikr: 'Студент всегда оказывается в нужной аудитории вовремя, ничего не ища',
+    idea: '',
+  },
+  goals: {
+    goals: [
+      {
+        text: '70% первокурсников ИРИТ-РТФ находят аудиторию быстрее чем за 2 минуты к концу сентября',
+        criteria: { ...ALL_CRITERIA, evaluated: false },
+        comment: 'Не хватает Evaluated: как и кто будет измерять время поиска?',
+      },
+      {
+        text: 'Сделать удобное приложение',
+        criteria: {
+          ...ALL_CRITERIA,
+          specific: false, measurable: false, time_bound: false, evaluated: false, reviewed: false,
+        },
+        comment: 'Это задача, а не результат для пользователя',
+      },
+    ],
+  },
+}
+
 const projects = new Map<number, Project & { furthest: number }>()
 const messages: Message[] = []
 const artifacts = new Map<string, unknown>()
@@ -79,7 +109,9 @@ export const mockApi = {
       { id: nextId++, stage, substep, role: 'user', content: data.message, hint_level: 0 },
       { id: nextId++, stage, substep, role: 'assistant', content: reply, hint_level: 1 },
     )
-    const res: ChatResponse = { reply, stage, substep, artifact: null, ready_for_next: true, hint_level: 1 }
+    const artifact = SAMPLE_ARTIFACTS[stage] ?? null
+    if (artifact) p.artifacts = { ...p.artifacts, [stage]: artifact }
+    const res: ChatResponse = { reply, stage, substep, artifact, ready_for_next: true, hint_level: 1 }
     return delay(res)
   },
 
