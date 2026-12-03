@@ -1,0 +1,101 @@
+"""Этапы и подшаги, сборка контекста проекта, выбор агента."""
+
+from sqlmodel import Session, select
+
+from app.agents import get_agent
+from app.agents.base import ProjectContext
+from app.models import Artifact, Member, Message, Project, now
+from app.schemas import ChatIn, ChatOut
+from app.stages import CEREMONIES, STAGE_KEYS, first_substep, get_stage, next_position
+
+
+def get_artifacts(session: Session, project_id: int) -> dict[str, dict]:
+    rows = session.exec(select(Artifact).where(Artifact.project_id == project_id)).all()
+    return {a.type: a.data for a in rows}
+
+
+def save_artifact(session: Session, project_id: int, type_: str, data: dict) -> None:
+    row = session.exec(
+        select(Artifact).where(Artifact.project_id == project_id, Artifact.type == type_)
+    ).first()
+    if row is None:
+        row = Artifact(project_id=project_id, type=type_)
+    row.data = data
+    row.updated_at = now()
+    session.add(row)
+
+
+def get_history(session: Session, project_id: int, stage: str, substep: str | None) -> list[Message]:
+    query = (
+        select(Message)
+        .where(Message.project_id == project_id, Message.stage == stage, Message.substep == substep)
+        .order_by(Message.id)
+    )
+    return list(session.exec(query).all())
+
+
+def build_context(session: Session, project: Project, history: list[Message]) -> ProjectContext:
+    members = session.exec(select(Member).where(Member.project_id == project.id)).all()
+    last_hint = next((m.hint_level for m in reversed(history) if m.role == "assistant"), 0)
+    return ProjectContext(
+        project_name=project.name,
+        members=[{"name": m.name, "role": m.role} for m in members],
+        artifacts=get_artifacts(session, project.id),
+        history=[{"role": m.role, "content": m.content} for m in history],
+        hint_level=last_hint,
+    )
+
+
+def handle_chat(session: Session, project: Project, body: ChatIn) -> ChatOut:
+    # Церемонии — отдельные чаты вне этапов
+    stage = body.ceremony or project.stage
+    substep = None if body.ceremony else project.substep
+
+    agent = get_agent(stage, substep)
+    if agent is None:
+        title = CEREMONIES[stage] if body.ceremony else get_stage(stage).title
+        return ChatOut(reply=f"«{title}» пока в разработке.", stage=stage, substep=substep)
+
+    history = get_history(session, project.id, stage, substep)
+    ctx = build_context(session, project, history)
+    result = agent.run(ctx, body.message, body.mode)  # LLMError уходит наверх, ничего не сохранив
+
+    session.add(Message(project_id=project.id, stage=stage, substep=substep, role="user", content=body.message))
+    session.add(
+        Message(
+            project_id=project.id, stage=stage, substep=substep,
+            role="assistant", content=result.reply, hint_level=result.hint_level,
+        )
+    )
+    if result.artifact is not None:
+        save_artifact(session, project.id, agent.artifact_type, result.artifact)
+    session.commit()
+
+    return ChatOut(
+        reply=result.reply,
+        stage=stage,
+        substep=substep,
+        artifact=result.artifact,
+        ready_for_next=result.ready_for_next,
+        hint_level=result.hint_level,
+    )
+
+
+def go_next(project: Project) -> bool:
+    """Следующий подшаг или этап. False — проект уже на последнем этапе."""
+    nxt = next_position(project.stage, project.substep)
+    if nxt is None:
+        return False
+    project.stage, project.substep = nxt
+    if STAGE_KEYS.index(project.stage) > STAGE_KEYS.index(project.furthest_stage):
+        project.furthest_stage = project.stage
+    return True
+
+
+def go_to(project: Project, stage: str) -> bool:
+    """Вернуться к пройденному этапу. False — этап ещё не открыт."""
+    if stage not in STAGE_KEYS or STAGE_KEYS.index(stage) > STAGE_KEYS.index(project.furthest_stage):
+        return False
+    project.stage = stage
+    project.substep = first_substep(stage)
+    return True

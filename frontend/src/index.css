@@ -1,0 +1,13 @@
+@import "tailwindcss";
+
+body {
+  @apply bg-slate-50 text-slate-900 antialiased;
+}
+
+/* Ответы тренера в markdown */
+.markdown p { @apply my-1.5; }
+.markdown ul { @apply my-1.5 list-disc pl-5; }
+.markdown ol { @apply my-1.5 list-decimal pl-5; }
+.markdown strong { @apply font-semibold; }
+.markdown code { @apply rounded bg-slate-100 px-1 text-sm; }
+.markdown h1, .markdown h2, .markdown h3 { @apply mt-2 mb-1 font-semibold; }

@@ -1,0 +1,46 @@
+import { USE_MOCKS } from '../config'
+import { mockApi } from './mock'
+import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate } from './types'
+
+export class ApiError extends Error {}
+
+async function request<T>(path: string, init?: RequestInit): Promise<T> {
+  let res: Response
+  try {
+    res = await fetch(`/api${path}`, {
+      ...init,
+      headers: { 'Content-Type': 'application/json', ...init?.headers },
+    })
+  } catch {
+    throw new ApiError('Сервер недоступен. Проверьте, что бэкенд запущен.')
+  }
+  if (!res.ok) {
+    const body = await res.json().catch(() => null)
+    const detail = typeof body?.detail === 'string' ? body.detail : `Ошибка сервера (${res.status})`
+    throw new ApiError(detail)
+  }
+  return res.json()
+}
+
+const post = <T>(path: string, body?: unknown) =>
+  request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
+
+export const realApi = {
+  createProject: (data: ProjectCreate) => post<Project>('/projects', data),
+  getProject: (id: number) => request<Project>(`/projects/${id}`),
+  chat: (id: number, data: ChatRequest) => post<ChatResponse>(`/projects/${id}/chat`, data),
+  getMessages: (id: number, stage: string, substep: string | null) => {
+    const params = new URLSearchParams({ stage })
+    if (substep) params.set('substep', substep)
+    return request<Message[]>(`/projects/${id}/messages?${params}`)
+  },
+  getArtifact: <T>(id: number, type: string) => request<T>(`/projects/${id}/artifacts/${type}`),
+  putArtifact: <T>(id: number, type: string, data: T) =>
+    request<T>(`/projects/${id}/artifacts/${type}`, { method: 'PUT', body: JSON.stringify(data) }),
+  nextStage: (id: number) => post<Project>(`/projects/${id}/stage/next`),
+  gotoStage: (id: number, stage: string) => post<Project>(`/projects/${id}/stage/goto`, { stage }),
+}
+
+export type Api = typeof realApi
+
+export const api: Api = USE_MOCKS ? mockApi : realApi
