@@ -2,7 +2,7 @@
 
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ConfigDict, StrictBool
 
 Mode = Literal["teach", "fast"]
 Ceremony = Literal["daily", "demo", "retro"]
@@ -10,13 +10,16 @@ Ceremony = Literal["daily", "demo", "retro"]
 
 # ---------- Артефакты ----------
 
-class IkrArtifact(BaseModel):
+class ArtifactModel(BaseModel):
+    model_config = ConfigDict(extra="forbid", strict=True)
+
+class IkrArtifact(ArtifactModel):
     problem: str = ""
     ikr: str = ""
     idea: str = ""
 
 
-class GoalCriteria(BaseModel):
+class GoalCriteria(ArtifactModel):
     specific: bool = False
     measurable: bool = False
     achievable: bool = False
@@ -26,17 +29,25 @@ class GoalCriteria(BaseModel):
     reviewed: bool = False
 
 
-class Goal(BaseModel):
+class CriterionAssessment(ArtifactModel):
+    status: Literal["pass", "missing", "unknown"] = "unknown"
+    evidence: str = ""
+    reason: str = ""
+
+
+class Goal(ArtifactModel):
+    id: str = ""
     text: str
     criteria: GoalCriteria = Field(default_factory=GoalCriteria)
     comment: str = ""
+    assessment: dict[str, CriterionAssessment] = Field(default_factory=dict)
 
 
-class GoalsArtifact(BaseModel):
+class GoalsArtifact(ArtifactModel):
     goals: list[Goal] = Field(default_factory=list)
 
 
-class CanvasArtifact(BaseModel):
+class CanvasArtifact(ArtifactModel):
     problem: str = ""
     audience: str = ""
     solution: str = ""
@@ -46,28 +57,30 @@ class CanvasArtifact(BaseModel):
     risks: str = ""
 
 
-class Hypothesis(BaseModel):
+class Hypothesis(ArtifactModel):
     text: str
     status: Literal["open", "confirmed", "rejected"] = "open"
 
 
-class InterviewQuestion(BaseModel):
+class InterviewQuestion(ArtifactModel):
     text: str
     issue: str | None = None
 
 
-class Persona(BaseModel):
+class Persona(ArtifactModel):
     name: str = ""
     description: str = ""
 
 
-class Insight(BaseModel):
+class Insight(ArtifactModel):
+    source_id: int | None = None
+    quote: str = ""
     text: str
     source: str = ""
     canvas_change: str = ""
 
 
-class ResearchArtifact(BaseModel):
+class ResearchArtifact(ArtifactModel):
     hypotheses: list[Hypothesis] = Field(default_factory=list)
     respondents: str = ""
     questions: list[InterviewQuestion] = Field(default_factory=list)
@@ -75,30 +88,30 @@ class ResearchArtifact(BaseModel):
     insights: list[Insight] = Field(default_factory=list)
 
 
-class Story(BaseModel):
+class Story(ArtifactModel):
     id: str
     title: str
     release: int = 1
 
 
-class StoryStep(BaseModel):
+class StoryStep(ArtifactModel):
     id: str
     title: str
     stories: list[Story] = Field(default_factory=list)
 
 
-class Activity(BaseModel):
+class Activity(ArtifactModel):
     id: str
     title: str
     steps: list[StoryStep] = Field(default_factory=list)
 
 
-class UsmArtifact(BaseModel):
+class UsmArtifact(ArtifactModel):
     activities: list[Activity] = Field(default_factory=list)
     mvp_release: int = 1
 
 
-class BacklogItem(BaseModel):
+class BacklogItem(ArtifactModel):
     id: str
     title: str
     story_id: str | None = None
@@ -111,11 +124,11 @@ class BacklogItem(BaseModel):
     status: Literal["todo", "doing", "done"] = "todo"
 
 
-class BacklogArtifact(BaseModel):
+class BacklogArtifact(ArtifactModel):
     items: list[BacklogItem] = Field(default_factory=list)
 
 
-class SprintArtifact(BaseModel):
+class SprintArtifact(ArtifactModel):
     goal: str = ""
     item_ids: list[str] = Field(default_factory=list)
 
@@ -197,3 +210,22 @@ class MessageOut(BaseModel):
 
 class GotoIn(BaseModel):
     stage: str
+
+
+class AgentEnvelope(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    reply: str = Field(min_length=1)
+    artifact: dict | None = None
+    ready_for_next: StrictBool = False
+    hint_level: int = Field(default=0, ge=0, le=3, strict=True)
+
+
+class SourceIn(BaseModel):
+    title: str = Field(min_length=1, max_length=200)
+    text: str = Field(min_length=1, max_length=30000)
+    kind: Literal["real", "simulation"] = "real"
+
+
+class ChangeRequest(BaseModel):
+    message: str = Field(min_length=1, max_length=5000)
+    source_ids: list[int] = Field(min_length=1, max_length=10)

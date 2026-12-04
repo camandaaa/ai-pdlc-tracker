@@ -16,3 +16,8 @@ dist/
 .idea/
 .vscode/
 .DS_Store
+
+# Local checks
+.pytest_cache/
+.npm-cache/
+evals/results.local*.json

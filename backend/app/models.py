@@ -45,8 +45,40 @@ class Message(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
 
 
+class ProjectVersion(SQLModel, table=True):
+    project_id: int = Field(primary_key=True, foreign_key="project.id")
+    revision: int = 0
+
+
+class ResearchSource(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    title: str
+    text: str
+    kind: str = "real"
+    created_at: datetime = Field(default_factory=now)
+
+
+class ChangeSet(SQLModel, table=True):
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    base_revision: int
+    applied_revision: int | None = None
+    status: str = "pending"
+    summary: str
+    changes: list[dict] = Field(default_factory=list, sa_column=Column(JSON))
+    created_at: datetime = Field(default_factory=now)
+
+
 engine = create_engine(settings.database_url, connect_args={"check_same_thread": False})
 
 
 def init_db() -> None:
     SQLModel.metadata.create_all(engine)
+    # Additive migration: preserve existing project and artifact tables.
+    from sqlmodel import Session, select
+    with Session(engine) as session:
+        for project_id in session.exec(select(Project.id)).all():
+            if session.get(ProjectVersion, project_id) is None:
+                session.add(ProjectVersion(project_id=project_id))
+        session.commit()

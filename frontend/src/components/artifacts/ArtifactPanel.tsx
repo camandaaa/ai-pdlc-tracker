@@ -1,4 +1,6 @@
 import type { ComponentType } from 'react'
+import { ResearchView } from './ResearchView'
+import { PlanningView } from './PlanningView'
 import { GoalsView } from './GoalsView'
 import { IkrView } from './IkrView'
 
@@ -6,6 +8,9 @@ import { IkrView } from './IkrView'
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 const VIEWS: Record<string, { title: string; View: ComponentType<{ artifact: any }> }> = {
   ikr: { title: 'ИКР', View: IkrView },
+  research: { title: 'Исследование', View: ResearchView },
+  canvas: { title: 'Canvas', View: PlanningView },
+  backlog: { title: 'Бэклог', View: PlanningView },
   goals: { title: 'Цели', View: GoalsView },
 }
 

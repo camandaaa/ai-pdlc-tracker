@@ -3,11 +3,12 @@ import type { Project } from '../api/types'
 const ICONS = { done: '✅', current: '▶', todo: '' }
 
 interface Props {
+  disabled?: boolean
   project: Project
   onGoto: (stage: string) => void
 }
 
-export function StageSidebar({ project, onGoto }: Props) {
+export function StageSidebar({ project, onGoto, disabled = false }: Props) {
   return (
     <nav className="flex flex-col gap-1">
       {project.stages.map((stage) => {
@@ -16,7 +17,7 @@ export function StageSidebar({ project, onGoto }: Props) {
         return (
           <div key={stage.key}>
             <button
-              disabled={!clickable}
+              disabled={disabled || !clickable}
               onClick={() => onGoto(stage.key)}
               className={`flex w-full items-center gap-2 rounded-lg px-3 py-2 text-left text-sm ${
                 isCurrent

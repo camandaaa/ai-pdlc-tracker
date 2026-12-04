@@ -4,14 +4,16 @@ from sqlmodel import Session, select
 
 from app.agents import get_agent
 from app.agents.base import ProjectContext
-from app.models import Artifact, Member, Message, Project, now
+from app.models import Artifact, Member, Message, Project, ResearchSource, now
+from app.artifacts import normalize
+from app.revisions import bump, revision
 from app.schemas import ChatIn, ChatOut
 from app.stages import CEREMONIES, STAGE_KEYS, first_substep, get_stage, next_position
 
 
 def get_artifacts(session: Session, project_id: int) -> dict[str, dict]:
     rows = session.exec(select(Artifact).where(Artifact.project_id == project_id)).all()
-    return {a.type: a.data for a in rows}
+    return {a.type: normalize(a.type, a.data) for a in rows}
 
 
 def save_artifact(session: Session, project_id: int, type_: str, data: dict) -> None:
@@ -43,6 +45,7 @@ def build_context(session: Session, project: Project, history: list[Message]) ->
         artifacts=get_artifacts(session, project.id),
         history=[{"role": m.role, "content": m.content} for m in history],
         hint_level=last_hint,
+        sources=[{ "id": s.id, "title": s.title, "text": s.text, "kind": s.kind } for s in session.exec(select(ResearchSource).where(ResearchSource.project_id == project.id)).all()],
     )
 
 
@@ -56,10 +59,12 @@ def handle_chat(session: Session, project: Project, body: ChatIn) -> ChatOut:
         title = CEREMONIES[stage] if body.ceremony else get_stage(stage).title
         return ChatOut(reply=f"«{title}» пока в разработке.", stage=stage, substep=substep)
 
+    expected = revision(session, project.id)
     history = get_history(session, project.id, stage, substep)
     ctx = build_context(session, project, history)
     result = agent.run(ctx, body.message, body.mode)  # LLMError уходит наверх, ничего не сохранив
 
+    bump(session, project.id, expected)
     session.add(Message(project_id=project.id, stage=stage, substep=substep, role="user", content=body.message))
     session.add(
         Message(

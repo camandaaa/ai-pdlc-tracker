@@ -70,7 +70,15 @@ export interface GoalCriteria {
   reviewed: boolean
 }
 
+export interface CriterionAssessment {
+  status: 'pass' | 'missing' | 'unknown'
+  evidence: string
+  reason: string
+}
+
 export interface Goal {
+  id?: string
+  assessment?: Record<string, CriterionAssessment>
   text: string
   criteria: GoalCriteria
   comment: string
@@ -87,4 +95,33 @@ export interface Message {
   role: 'user' | 'assistant'
   content: string
   hint_level: number
+}
+
+
+export interface ResearchSource {
+  id: number
+  title: string
+  text: string
+  kind: 'real' | 'simulation'
+}
+
+export interface ResearchArtifact {
+  hypotheses?: { text: string; status: string }[]
+  respondents?: string
+  questions?: { text: string; issue: string | null }[]
+  insights?: { text: string; source: string; source_id?: number; quote?: string; canvas_change: string }[]
+}
+
+export interface ChangeSet {
+  id: number
+  status: 'pending' | 'applied' | 'rejected' | 'undone'
+  summary: string
+  base_revision: number
+  changes: {
+    artifact_type: 'goals' | 'canvas' | 'backlog'
+    before: Record<string, unknown>
+    after: Record<string, unknown>
+    reason: string
+    citations: { source_id: number; quote: string }[]
+  }[]
 }
