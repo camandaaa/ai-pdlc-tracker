@@ -11,13 +11,15 @@ export interface ChatMessage {
 interface Props {
   messages: ChatMessage[]
   sending: boolean
+  disabled?: boolean
+  loading?: boolean
   error: string | null
   onSend: (text: string) => Promise<boolean> // true — отправлено, поле можно очистить
   respondent?: boolean // в тренажёре собеседник — респондент, а не тренер
   placeholder?: string
 }
 
-export function Chat({ messages, sending, error, onSend, respondent = false, placeholder }: Props) {
+export function Chat({ messages, sending, error, onSend, respondent = false, placeholder, disabled = false, loading = false }: Props) {
   const [text, setText] = useState('')
   const bottomRef = useRef<HTMLDivElement>(null)
 
@@ -27,7 +29,7 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
 
   async function send() {
     const value = text.trim()
-    if (!value || sending) return
+    if (!value || sending || disabled) return
     setText('')
     const ok = await onSend(value)
     if (!ok) setText(value) // вернуть текст, чтобы не набирать заново
@@ -45,8 +47,9 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
 
   return (
     <div className="flex h-full flex-col">
+      {respondent && <p className="bg-amber-50 px-6 py-3 text-sm text-amber-900">Учебная симуляция. Ответы ИИ помогают тренировать вопросы и не подтверждают спрос реальных пользователей.</p>}
       <div className="flex-1 space-y-4 overflow-y-auto p-6">
-        {messages.length === 0 && !sending && (
+        {messages.length === 0 && !sending && !loading && (
           <p className="text-center text-sm text-slate-400">
             {respondent ? 'Начните интервью — задайте первый вопрос.' : 'Напишите тренеру, с чего хотите начать.'}
           </p>
@@ -69,6 +72,7 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
           ),
         )}
 
+        {loading && <p role="status" className="text-sm text-slate-400">Загружаем историю…</p>}
         {sending && <p className="px-1 text-sm text-slate-400">{botName} печатает…</p>}
         <div ref={bottomRef} />
       </div>
@@ -87,7 +91,7 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
           />
           <button
             onClick={send}
-            disabled={sending || !text.trim()}
+            disabled={disabled || sending || !text.trim()}
             className="rounded-lg bg-indigo-600 px-5 font-medium text-white disabled:opacity-40"
           >
             Отправить

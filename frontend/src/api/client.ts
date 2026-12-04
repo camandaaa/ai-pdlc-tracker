@@ -1,6 +1,6 @@
 import { USE_MOCKS } from '../config'
 import { mockApi } from './mock'
-import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate } from './types'
+import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, ResearchSource, ChangeSet } from './types'
 
 export class ApiError extends Error {}
 
@@ -26,6 +26,11 @@ const post = <T>(path: string, body?: unknown) =>
   request<T>(path, { method: 'POST', body: body === undefined ? undefined : JSON.stringify(body) })
 
 export const realApi = {
+  getSources: (id: number) => request<ResearchSource[]>(`/projects/${id}/sources`),
+  addSource: (id: number, data: Omit<ResearchSource, 'id'>) => post<ResearchSource>(`/projects/${id}/sources`, data),
+  getChanges: (id: number) => request<ChangeSet[]>(`/projects/${id}/changes`),
+  proposeChanges: (id: number, message: string, source_ids: number[]) => post<ChangeSet>(`/projects/${id}/changes`, { message, source_ids }),
+  changeAction: (id: number, changeId: number, action: 'apply' | 'reject' | 'undo') => post<ChangeSet>(`/projects/${id}/changes/${changeId}/${action}`),
   createProject: (data: ProjectCreate) => post<Project>('/projects', data),
   getProject: (id: number) => request<Project>(`/projects/${id}`),
   chat: (id: number, data: ChatRequest) => post<ChatResponse>(`/projects/${id}/chat`, data),

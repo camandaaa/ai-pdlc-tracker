@@ -1,5 +1,5 @@
 // Моки для работы без бэкенда: VITE_USE_MOCKS=true в frontend/.env
-import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, Stage } from './types'
+import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, Stage, ResearchSource, ChangeSet } from './types'
 
 const STAGES: Omit<Stage, 'status'>[] = [
   { key: 'ikr', title: 'ИКР', substeps: [] },
@@ -51,7 +51,7 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
 }
 
 const projects = new Map<number, Project & { furthest: number }>()
-const messages: Message[] = []
+const messages: (Message & { project_id: number })[] = []
 const artifacts = new Map<string, unknown>()
 let nextId = 1
 
@@ -79,7 +79,14 @@ function moveTo(id: number, stageIndex: number, substep?: string | null) {
   p.furthest = Math.max(p.furthest, stageIndex)
 }
 
+const notAvailable = <T>(): Promise<T> => Promise.reject(new Error('Для исследования и пересмотра подключите сервер: VITE_USE_MOCKS=false.'))
+
 export const mockApi = {
+  getSources: (): Promise<ResearchSource[]> => notAvailable(),
+  addSource: (): Promise<ResearchSource> => notAvailable(),
+  getChanges: (): Promise<ChangeSet[]> => notAvailable(),
+  proposeChanges: (): Promise<ChangeSet> => notAvailable(),
+  changeAction: (): Promise<ChangeSet> => notAvailable(),
   createProject: (data: ProjectCreate) => {
     const id = nextId++
     projects.set(id, {
@@ -106,8 +113,8 @@ export const mockApi = {
         ? `Хороший старт. А **для кого** именно это проблема и в какой ситуации она возникает?\n\n_(мок: «${data.message}»)_`
         : `Вот черновик:\n\n- **Проблема:** …\n- **ИКР:** …\n\nЧто бы вы поменяли?\n\n_(мок: «${data.message}»)_`
     messages.push(
-      { id: nextId++, stage, substep, role: 'user', content: data.message, hint_level: 0 },
-      { id: nextId++, stage, substep, role: 'assistant', content: reply, hint_level: 1 },
+      { project_id: id, id: nextId++, stage, substep, role: 'user', content: data.message, hint_level: 0 },
+      { project_id: id, id: nextId++, stage, substep, role: 'assistant', content: reply, hint_level: 1 },
     )
     const artifact = SAMPLE_ARTIFACTS[stage] ?? null
     if (artifact) p.artifacts = { ...p.artifacts, [stage]: artifact }
@@ -116,8 +123,7 @@ export const mockApi = {
   },
 
   getMessages: (id: number, stage: string, substep: string | null) => {
-    void id
-    return delay(messages.filter((m) => m.stage === stage && m.substep === substep))
+    return delay(messages.filter((m) => m.project_id === id && m.stage === stage && m.substep === substep))
   },
 
   getArtifact: <T>(id: number, type: string) => delay((artifacts.get(`${id}:${type}`) ?? {}) as T),

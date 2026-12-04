@@ -4,13 +4,16 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
-from app import orchestrator
+from app import orchestrator, change_sets
+from app.artifacts import update, ArtifactError
+from app.revisions import bump, revision, ConflictError
+from fastapi.responses import JSONResponse
 from app.config import PRODUCT_SLUG
 from app.llm import LLMError
-from app.models import Member, Project, engine, init_db
+from app.models import Member, Project, ProjectVersion, ResearchSource, ChangeSet, engine, init_db
 from app.schemas import (
     ARTIFACT_SCHEMAS, ChatIn, ChatOut, GotoIn, MemberOut, MessageOut,
-    ProjectCreate, ProjectOut, StageOut, SubstepOut,
+    ProjectCreate, ProjectOut, StageOut, SubstepOut, SourceIn, ChangeRequest,
 )
 from app.stages import STAGE_KEYS, STAGES, first_substep
 
@@ -22,6 +25,21 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title=PRODUCT_SLUG, lifespan=lifespan)
+
+
+@app.exception_handler(ConflictError)
+async def conflict_handler(request, error):
+    return JSONResponse(status_code=409, content={"detail": str(error)})
+
+
+@app.exception_handler(ArtifactError)
+async def artifact_handler(request, error):
+    return JSONResponse(status_code=422, content={"detail": str(error)})
+
+
+@app.exception_handler(LLMError)
+async def llm_handler(request, error):
+    return JSONResponse(status_code=503, content={"detail": str(error)})
 
 
 def get_session():
@@ -74,6 +92,7 @@ def create_project(body: ProjectCreate, session: Session = Depends(get_session))
     project = Project(name=body.name, stage=STAGE_KEYS[0], substep=first_substep(STAGE_KEYS[0]))
     session.add(project)
     session.flush()
+    session.add(ProjectVersion(project_id=project.id))
     for m in body.members:
         session.add(Member(project_id=project.id, name=m.name, role=m.role))
     session.commit()
@@ -124,9 +143,13 @@ def update_artifact(
 ):
     check_artifact_type(type_)
     try:
-        validated = ARTIFACT_SCHEMAS[type_].model_validate(data).model_dump()
+        current = orchestrator.get_artifacts(session, project.id).get(type_, {})
+        validated = update(type_, current, data)
+        if type_ == "goals":
+            validated = change_sets.reset_goal_scores(validated, current)
     except ValidationError as e:
         raise HTTPException(422, e.errors(include_url=False))
+    bump(session, project.id, revision(session, project.id))
     orchestrator.save_artifact(session, project.id, type_, validated)
     session.commit()
     return validated
@@ -134,6 +157,7 @@ def update_artifact(
 
 @app.post("/projects/{project_id}/stage/next", response_model=ProjectOut)
 def stage_next(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    bump(session, project.id, revision(session, project.id))
     if not orchestrator.go_next(project):
         raise HTTPException(400, "Это последний этап")
     session.add(project)
@@ -143,8 +167,47 @@ def stage_next(project: Project = Depends(get_project), session: Session = Depen
 
 @app.post("/projects/{project_id}/stage/goto", response_model=ProjectOut)
 def stage_goto(body: GotoIn, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    bump(session, project.id, revision(session, project.id))
     if not orchestrator.go_to(project, body.stage):
         raise HTTPException(400, "К этому этапу ещё нельзя перейти")
     session.add(project)
     session.commit()
     return project_out(session, project)
+
+
+@app.get("/projects/{project_id}/sources")
+def list_sources(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    return session.exec(select(ResearchSource).where(ResearchSource.project_id == project.id).order_by(ResearchSource.id)).all()
+
+
+@app.post("/projects/{project_id}/sources")
+def add_source(body: SourceIn, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    if not body.text.strip() or not body.title.strip():
+        raise HTTPException(422, "Название и текст источника не могут быть пустыми")
+    bump(session, project.id, revision(session, project.id))
+    source = ResearchSource(project_id=project.id, **body.model_dump())
+    session.add(source)
+    session.commit()
+    session.refresh(source)
+    return source
+
+
+@app.get("/projects/{project_id}/changes")
+def list_changes(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    return session.exec(select(ChangeSet).where(ChangeSet.project_id == project.id).order_by(ChangeSet.id.desc())).all()
+
+
+@app.post("/projects/{project_id}/changes")
+def propose_changes(body: ChangeRequest, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    return change_sets.propose(session, project.id, body.message, body.source_ids)
+
+
+@app.post("/projects/{project_id}/changes/{change_id}/{action}")
+def change_action(change_id: int, action: str, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    change = session.get(ChangeSet, change_id)
+    if not change or change.project_id != project.id:
+        raise HTTPException(404, "Предложение не найдено")
+    handler = {"apply": change_sets.apply, "reject": change_sets.reject, "undo": change_sets.undo}.get(action)
+    if not handler:
+        raise HTTPException(404, "Неизвестное действие")
+    return handler(session, change)
