@@ -82,7 +82,7 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
             onChange={(e) => setText(e.target.value)}
             onKeyDown={onKeyDown}
             rows={2}
-            placeholder={placeholder ?? 'Сообщение… (Enter — отправить, Shift+Enter — новая строка)'}
+            placeholder={placeholder ?? 'Сообщение (Enter — отправить)'}
             className="flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none"
           />
           <button

@@ -67,7 +67,7 @@ class BaseAgent:
         return (
             f"# Проект «{ctx.project_name}»\n\n"
             f"## Команда\n{members or 'участники не указаны'}\n\n"
-            f"## Артефакты прошлых этапов\n```json\n{artifacts}\n```"
+            f"## Артефакты проекта\n```json\n{artifacts}\n```"
         )
 
     def output_block(self, ctx: ProjectContext) -> str:
@@ -106,9 +106,17 @@ class BaseAgent:
         except (TypeError, ValueError):
             hint_level = ctx.hint_level
 
+        # Готовность подтверждает и модель, и проверка в коде
+        current = artifact if artifact is not None else ctx.artifacts.get(self.artifact_type, {})
+        ready = bool(data.get("ready_for_next", False)) and self.meets_criteria(current)
+
         return AgentResult(
             reply=str(data.get("reply") or "…"),
             artifact=artifact,
-            ready_for_next=bool(data.get("ready_for_next", False)),
+            ready_for_next=ready,
             hint_level=hint_level,
         )
+
+    def meets_criteria(self, artifact: dict) -> bool:
+        """Формальная проверка артефакта по методике. Агенты этапов переопределяют."""
+        return True
