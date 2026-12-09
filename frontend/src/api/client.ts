@@ -1,6 +1,6 @@
 import { USE_MOCKS } from '../config'
 import { mockApi } from './mock'
-import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, ResearchSource, ChangeSet } from './types'
+import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, ProjectSummary, ResearchSource, ChangeSet } from './types'
 
 export class ApiError extends Error {}
 
@@ -31,8 +31,11 @@ export const realApi = {
   getChanges: (id: number) => request<ChangeSet[]>(`/projects/${id}/changes`),
   proposeChanges: (id: number, message: string, source_ids: number[]) => post<ChangeSet>(`/projects/${id}/changes`, { message, source_ids }),
   changeAction: (id: number, changeId: number, action: 'apply' | 'reject' | 'undo') => post<ChangeSet>(`/projects/${id}/changes/${changeId}/${action}`),
+  listProjects: () => request<ProjectSummary[]>('/projects'),
   createProject: (data: ProjectCreate) => post<Project>('/projects', data),
   getProject: (id: number) => request<Project>(`/projects/${id}`),
+  updateMembers: (id: number, members: { name: string; role: string }[]) =>
+    request<Project>(`/projects/${id}/members`, { method: 'PUT', body: JSON.stringify(members) }),
   chat: (id: number, data: ChatRequest) => post<ChatResponse>(`/projects/${id}/chat`, data),
   getMessages: (id: number, stage: string, substep: string | null) => {
     const params = new URLSearchParams({ stage })
@@ -43,7 +46,8 @@ export const realApi = {
   putArtifact: <T>(id: number, type: string, data: T) =>
     request<T>(`/projects/${id}/artifacts/${type}`, { method: 'PUT', body: JSON.stringify(data) }),
   nextStage: (id: number) => post<Project>(`/projects/${id}/stage/next`),
-  gotoStage: (id: number, stage: string) => post<Project>(`/projects/${id}/stage/goto`, { stage }),
+  gotoStage: (id: number, stage: string, substep?: string | null) =>
+    post<Project>(`/projects/${id}/stage/goto`, substep !== undefined ? { stage, substep } : { stage }),
 }
 
 export type Api = typeof realApi

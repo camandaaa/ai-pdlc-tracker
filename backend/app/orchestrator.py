@@ -97,10 +97,17 @@ def go_next(project: Project) -> bool:
     return True
 
 
-def go_to(project: Project, stage: str) -> bool:
-    """Вернуться к пройденному этапу. False — этап ещё не открыт."""
+def go_to(project: Project, stage: str, substep: str | None = None) -> bool:
+    """Вернуться к пройденному этапу или переключить подшаг внутри открытого этапа. False — этап ещё не открыт."""
     if stage not in STAGE_KEYS or STAGE_KEYS.index(stage) > STAGE_KEYS.index(project.furthest_stage):
         return False
+    valid_substeps = [k for k, _ in get_stage(stage).substeps]
+    if substep is not None:
+        if substep not in valid_substeps:
+            return False
+        target_substep: str | None = substep
+    else:
+        target_substep = first_substep(stage)
     project.stage = stage
-    project.substep = first_substep(stage)
+    project.substep = target_substep
     return True
