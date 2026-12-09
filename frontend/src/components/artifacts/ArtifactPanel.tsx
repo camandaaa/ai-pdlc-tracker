@@ -19,6 +19,7 @@ interface ViewProps {
   onUpdate?: (patch: any) => Promise<void>
   onUpdateOther?: (type: string, patch: Record<string, unknown>) => Promise<void>
   onOpenChanges?: () => void
+  onQuickPrompt?: (text: string) => void
 }
 
 // Этап -> как показать его артефакт рядом с чатом. Новый этап — одна строка здесь.
@@ -42,6 +43,7 @@ interface ArtifactPanelProps {
   onUpdate?: (patch: Record<string, unknown>) => Promise<void>
   onUpdateOther?: (type: string, patch: Record<string, unknown>) => Promise<void>
   onOpenChanges?: () => void
+  onQuickPrompt?: (text: string) => void
 }
 
 export function ArtifactPanel({
@@ -54,6 +56,7 @@ export function ArtifactPanel({
   onUpdate,
   onUpdateOther,
   onOpenChanges,
+  onQuickPrompt,
 }: ArtifactPanelProps) {
   const entry = VIEWS[stage]
   if (!entry) return null
@@ -71,6 +74,7 @@ export function ArtifactPanel({
         onUpdate={onUpdate}
         onUpdateOther={onUpdateOther}
         onOpenChanges={onOpenChanges}
+        onQuickPrompt={onQuickPrompt}
       />
     </aside>
   )

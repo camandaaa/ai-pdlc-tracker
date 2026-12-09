@@ -2,8 +2,9 @@
 
 import json
 import logging
+import re
 
-from openai import APIConnectionError, APIStatusError, APITimeoutError, AuthenticationError, OpenAI
+from openai import APIConnectionError, APIStatusError, APITimeoutError, AuthenticationError, BadRequestError, OpenAI
 
 from app.config import settings
 
@@ -15,6 +16,7 @@ class LLMError(Exception):
 
 
 _client: OpenAI | None = None
+_JSON_FENCE_RE = re.compile(r"```(?:json)?\s*(\{.*\})\s*```", re.DOTALL)
 
 
 def get_client() -> OpenAI:
@@ -31,12 +33,39 @@ def get_client() -> OpenAI:
     return _client
 
 
+def _extract_json_dict(raw: str) -> dict | None:
+    text = raw.strip()
+    candidates = [text]
+    if fenced := _JSON_FENCE_RE.search(text):
+        candidates.append(fenced.group(1).strip())
+    start, end = text.find("{"), text.rfind("}")
+    if start != -1 and end > start:
+        candidates.append(text[start : end + 1])
+    for candidate in candidates:
+        try:
+            data = json.loads(candidate)
+            if isinstance(data, dict):
+                return data
+        except json.JSONDecodeError:
+            continue
+    return None
+
+
 def chat(messages: list[dict], json_mode: bool = False) -> str:
     kwargs = {"response_format": {"type": "json_object"}} if json_mode else {}
     try:
-        response = get_client().chat.completions.create(
-            model=settings.llm_model, messages=messages, **kwargs
-        )
+        try:
+            response = get_client().chat.completions.create(
+                model=settings.llm_model, messages=messages, **kwargs
+            )
+        except BadRequestError:
+            if not json_mode:
+                raise
+            # Некоторые OpenAI-совместимые провайдеры не поддерживают response_format=json_object
+            log.warning("Провайдер отклонил json_object, повторяю без response_format")
+            response = get_client().chat.completions.create(
+                model=settings.llm_model, messages=messages
+            )
     except AuthenticationError as e:
         raise LLMError("Модель отклонила ключ доступа. Проверьте LLM_API_KEY.") from e
     except APITimeoutError as e:
@@ -53,11 +82,8 @@ def chat_json(messages: list[dict]) -> dict | None:
     """Ответ в JSON. Один повтор при невалидном JSON, потом None."""
     for attempt in range(2):
         raw = chat(messages, json_mode=True)
-        try:
-            data = json.loads(raw)
-            if isinstance(data, dict):
-                return data
-        except json.JSONDecodeError:
-            pass
+        data = _extract_json_dict(raw)
+        if data is not None:
+            return data
         log.warning("Невалидный JSON от модели (попытка %s): %.200s", attempt + 1, raw)
     return None

@@ -149,3 +149,24 @@ def test_manual_backlog_update_keeps_items_and_updates_status(client, project):
     assert item["status"] == "doing"
     assert item["assignee"] == "Никита"
     assert item["executor"] == "agent"
+
+
+def test_extract_json_dict_handles_markdown_fences_and_noise():
+    assert llm._extract_json_dict('{"reply": "ok"}') == {"reply": "ok"}
+    assert llm._extract_json_dict('```json\n{"reply": "ok"}\n```') == {"reply": "ok"}
+    assert llm._extract_json_dict('Вот ответ:\n{"reply": "ok", "hint_level": 0}\nУдачи!') == {
+        "reply": "ok",
+        "hint_level": 0,
+    }
+    assert llm._extract_json_dict("не json вообще") is None
+
+
+def test_smarter_evidence_matcher_normalizes_case_and_quotes_but_rejects_hallucinations():
+    from app.agents.goals import _evidence_in_text
+
+    text = "За 21 день снизить время бронирования с 10 до 5 минут у 20 студентов."
+    assert _evidence_in_text("За 21 день", text)
+    assert _evidence_in_text("«за 21 день»", text)
+    assert _evidence_in_text("с 10  до 5 минут", text)
+    assert not _evidence_in_text("выдуманная цитата", text)
+    assert not _evidence_in_text("   ", text)
