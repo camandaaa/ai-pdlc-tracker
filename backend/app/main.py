@@ -12,8 +12,8 @@ from app.config import PRODUCT_SLUG
 from app.llm import LLMError
 from app.models import Member, Project, ProjectVersion, ResearchSource, ChangeSet, engine, init_db
 from app.schemas import (
-    ARTIFACT_SCHEMAS, ChatIn, ChatOut, GotoIn, MemberOut, MessageOut,
-    ProjectCreate, ProjectOut, StageOut, SubstepOut, SourceIn, ChangeRequest,
+    ARTIFACT_SCHEMAS, ChatIn, ChatOut, GotoIn, MemberIn, MemberOut, MessageOut,
+    ProjectCreate, ProjectOut, ProjectSummary, StageOut, SubstepOut, SourceIn, ChangeRequest,
 )
 from app.stages import STAGE_KEYS, STAGES, first_substep
 
@@ -87,6 +87,25 @@ def health():
     return {"status": "ok"}
 
 
+@app.get("/projects", response_model=list[ProjectSummary])
+def list_projects(session: Session = Depends(get_session)):
+    projects = session.exec(select(Project).order_by(Project.id.desc())).all()
+    members = session.exec(select(Member)).all()
+    counts: dict[int, int] = {}
+    for m in members:
+        counts[m.project_id] = counts.get(m.project_id, 0) + 1
+    return [
+        ProjectSummary(
+            id=p.id,
+            name=p.name,
+            stage=p.stage,
+            substep=p.substep,
+            members_count=counts.get(p.id, 0),
+        )
+        for p in projects
+    ]
+
+
 @app.post("/projects", response_model=ProjectOut)
 def create_project(body: ProjectCreate, session: Session = Depends(get_session)):
     project = Project(name=body.name, stage=STAGE_KEYS[0], substep=first_substep(STAGE_KEYS[0]))
@@ -102,6 +121,26 @@ def create_project(body: ProjectCreate, session: Session = Depends(get_session))
 
 @app.get("/projects/{project_id}", response_model=ProjectOut)
 def read_project(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    return project_out(session, project)
+
+
+@app.put("/projects/{project_id}/members", response_model=ProjectOut)
+def update_members(
+    members: list[MemberIn],
+    project: Project = Depends(get_project),
+    session: Session = Depends(get_session),
+):
+    bump(session, project.id, revision(session, project.id))
+    existing = session.exec(select(Member).where(Member.project_id == project.id)).all()
+    for row in existing:
+        session.delete(row)
+    for m in members:
+        name = m.name.strip()
+        if not name:
+            raise HTTPException(422, "Имя участника не может быть пустым")
+        session.add(Member(project_id=project.id, name=name, role=m.role.strip()))
+    session.commit()
+    session.refresh(project)
     return project_out(session, project)
 
 
@@ -157,9 +196,9 @@ def update_artifact(
 
 @app.post("/projects/{project_id}/stage/next", response_model=ProjectOut)
 def stage_next(project: Project = Depends(get_project), session: Session = Depends(get_session)):
-    bump(session, project.id, revision(session, project.id))
     if not orchestrator.go_next(project):
         raise HTTPException(400, "Это последний этап")
+    bump(session, project.id, revision(session, project.id))
     session.add(project)
     session.commit()
     return project_out(session, project)
@@ -167,9 +206,9 @@ def stage_next(project: Project = Depends(get_project), session: Session = Depen
 
 @app.post("/projects/{project_id}/stage/goto", response_model=ProjectOut)
 def stage_goto(body: GotoIn, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    if not orchestrator.go_to(project, body.stage, body.substep):
+        raise HTTPException(400, "К этому этапу или подшагу ещё нельзя перейти")
     bump(session, project.id, revision(session, project.id))
-    if not orchestrator.go_to(project, body.stage):
-        raise HTTPException(400, "К этому этапу ещё нельзя перейти")
     session.add(project)
     session.commit()
     return project_out(session, project)

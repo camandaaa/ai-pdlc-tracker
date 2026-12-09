@@ -208,8 +208,17 @@ class MessageOut(BaseModel):
     hint_level: int
 
 
+class ProjectSummary(BaseModel):
+    id: int
+    name: str
+    stage: str
+    substep: str | None
+    members_count: int = 0
+
+
 class GotoIn(BaseModel):
     stage: str
+    substep: str | None = None
 
 
 class AgentEnvelope(BaseModel):
