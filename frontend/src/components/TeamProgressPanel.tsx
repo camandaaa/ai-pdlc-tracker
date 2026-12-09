@@ -5,6 +5,7 @@ import type {
   Project,
   SprintArtifact,
 } from '../api/types'
+import { getStageReadiness } from '../readiness'
 
 const CEREMONY_GUIDE: Record<
   Ceremony,
@@ -80,27 +81,6 @@ const STATUS_LABELS: Record<BacklogItem['status'], string> = {
   done: 'Готово',
 }
 
-function isArtifactFilled(stageKey: string, value: unknown): boolean {
-  if (!value || typeof value !== 'object') return false
-  const obj = value as Record<string, unknown>
-  if (stageKey === 'ikr') return Boolean(obj.problem || obj.ikr || obj.idea)
-  if (stageKey === 'goals') return Array.isArray(obj.goals) && obj.goals.length > 0
-  if (stageKey === 'canvas')
-    return Boolean(obj.problem || obj.audience || obj.solution || obj.value)
-  if (stageKey === 'research')
-    return Boolean(
-      (Array.isArray(obj.hypotheses) && obj.hypotheses.length > 0) ||
-        (Array.isArray(obj.questions) && obj.questions.length > 0) ||
-        (Array.isArray(obj.insights) && obj.insights.length > 0),
-    )
-  if (stageKey === 'usm')
-    return Array.isArray(obj.activities) && obj.activities.length > 0
-  if (stageKey === 'backlog') return Array.isArray(obj.items) && obj.items.length > 0
-  if (stageKey === 'sprint')
-    return Boolean(obj.goal || (Array.isArray(obj.item_ids) && obj.item_ids.length > 0))
-  return false
-}
-
 interface Props {
   project: Project
   ceremony: Ceremony
@@ -145,9 +125,12 @@ export function TeamProgressPanel({
     .filter((i) => i.status === 'done')
     .reduce((sum, i) => sum + (i.estimate ?? 0), 0)
 
-  const filledStages = project.stages.filter((s) =>
-    isArtifactFilled(s.key, project.artifacts[s.key]),
-  ).length
+  const stageReadiness = project.stages.map((s) => ({
+    stage: s,
+    ...getStageReadiness(s.key, project.artifacts),
+  }))
+  const readyStages = stageReadiness.filter((s) => s.status === 'ready').length
+  const draftStages = stageReadiness.filter((s) => s.status === 'draft').length
 
   async function changeTaskStatus(id: string, status: BacklogItem['status']) {
     if (!onUpdateOther) return
@@ -188,29 +171,30 @@ export function TeamProgressPanel({
         <section className="space-y-2">
           <div className="flex items-center justify-between text-xs">
             <h4 className="font-semibold tracking-wide text-slate-500 uppercase">
-              Готовность артефактов PDLC
+              Этапы PDLC по критериям
             </h4>
             <span className="text-slate-500">
-              {filledStages}/{project.stages.length}
+              Готово: {readyStages}/{project.stages.length}
+              {draftStages > 0 ? ` · Черновик: ${draftStages}` : ''}
             </span>
           </div>
           <div className="flex flex-wrap gap-1.5">
-            {project.stages.map((s) => {
-              const ok = isArtifactFilled(s.key, project.artifacts[s.key])
-              return (
-                <span
-                  key={s.key}
-                  className={`rounded px-2 py-0.5 text-[11px] font-medium ${
-                    ok
-                      ? 'bg-emerald-100 text-emerald-800'
+            {stageReadiness.map(({ stage: s, status, reason }) => (
+              <span
+                key={s.key}
+                title={reason}
+                className={`rounded px-2 py-0.5 text-[11px] font-medium ${
+                  status === 'ready'
+                    ? 'bg-emerald-100 text-emerald-800'
+                    : status === 'draft'
+                      ? 'bg-amber-100 text-amber-900'
                       : 'bg-slate-100 text-slate-500'
-                  }`}
-                >
-                  {ok ? '✓ ' : ''}
-                  {s.title}
-                </span>
-              )
-            })}
+                }`}
+              >
+                {status === 'ready' ? '✓ ' : status === 'draft' ? '◐ ' : '○ '}
+                {s.title}
+              </span>
+            ))}
           </div>
         </section>
 

@@ -131,6 +131,9 @@ describe('Ceremonies, TeamModal, and Report Export', () => {
       ],
     )
     expect(md).toContain('# Проект «Бронирование оборудования»')
+    expect(md).toContain('## Сводка готовности этапов PDLC')
+    expect(md).toContain('| ИКР | Готов по критериям |')
+    expect(md).toContain('| Цели SMARTER | ⚠ Пропущен без полной готовности |')
     expect(md).toContain('## 6. Бэклог продукта')
     expect(md).toContain('| b1 | Форма заявки | must | ИИ-агент |')
     expect(md).toContain('## 8. Принятые пересмотры проекта')

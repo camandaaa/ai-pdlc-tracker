@@ -4,7 +4,7 @@ from dataclasses import dataclass, field
 
 from pydantic import ValidationError
 
-from app import llm
+from app import llm, validators
 from app.artifacts import update, ArtifactError
 from app.config import KNOWLEDGE_DIR, PROMPTS_DIR
 from app.schemas import ARTIFACT_SCHEMAS, Mode, AgentEnvelope
@@ -48,6 +48,7 @@ class BaseAgent:
     prompt_file: str
     knowledge_files: list[str] = []
     artifact_type: str | None = None  # какой артефакт обновляет агент; по умолчанию — свой этап
+    use_gatekeeper: bool = True  # запускать независимого критика при заявке ready_for_next=True
 
     def __init__(self) -> None:
         if self.artifact_type is None:
@@ -93,7 +94,26 @@ class BaseAgent:
         data = llm.chat_json(messages)
         if data is None:
             raise llm.LLMError("Не удалось разобрать ответ тренера. Данные не изменены; повторите сообщение.")
-        return self.parse(data, ctx)
+        result = self.parse(data, ctx)
+        current = (
+            result.artifact
+            if result.artifact is not None
+            else (ctx.artifacts.get(self.artifact_type) if self.artifact_type else None)
+        )
+        antipatterns = validators.check_antipatterns(
+            self.stage, self.substep, current, result.reply, ctx
+        )
+        if any(i.severity == "block" for i in antipatterns):
+            result.ready_for_next = False
+        verdict = None
+        if self.use_gatekeeper and result.ready_for_next and current:
+            verdict = validators.gatekeeper_review(self.stage, self.substep, current, ctx)
+            if verdict is not None and not verdict.passed:
+                result.ready_for_next = False
+        notes = validators.format_validation_notes(antipatterns, verdict)
+        if notes:
+            result.reply += notes
+        return result
 
     def parse(self, data: dict, ctx: ProjectContext) -> AgentResult:
         try:
