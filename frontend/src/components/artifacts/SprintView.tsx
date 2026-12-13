@@ -3,6 +3,7 @@ import type {
   BacklogArtifact,
   BacklogItem,
   Member,
+  ProjectMetrics,
   SprintArtifact,
 } from '../../api/types'
 
@@ -29,10 +30,12 @@ const DOD_ITEMS = [
 interface Props {
   artifact: Partial<SprintArtifact>
   artifacts?: Record<string, unknown>
+  metrics?: ProjectMetrics | null
   members?: Member[]
   busy?: boolean
   onUpdate?: (patch: Partial<SprintArtifact>) => Promise<void>
   onUpdateOther?: (type: string, patch: Record<string, unknown>) => Promise<void>
+  onCloseSprint?: (opts: { estimate_unit: string; carry_over_unfinished: boolean }) => Promise<void>
 }
 
 function buildAgentBrief(item: BacklogItem, sprintGoal: string): string {
@@ -56,10 +59,12 @@ function buildAgentBrief(item: BacklogItem, sprintGoal: string): string {
 export function SprintView({
   artifact,
   artifacts,
+  metrics = null,
   members = [],
   busy = false,
   onUpdate,
   onUpdateOther,
+  onCloseSprint,
 }: Props) {
   const goal = artifact.goal ?? ''
   const itemIds = artifact.item_ids ?? []
@@ -69,8 +74,13 @@ export function SprintView({
   const [editingGoal, setEditingGoal] = useState(false)
   const [goalDraft, setGoalDraft] = useState('')
   const [picking, setPicking] = useState(false)
+  const [closing, setClosing] = useState(false)
+  const [estimateUnit, setEstimateUnit] = useState('')
+  const [carryOver, setCarryOver] = useState(true)
   const [copiedId, setCopiedId] = useState<string | null>(null)
   const [dodChecks, setDodChecks] = useState<Record<string, boolean[]>>({})
+  const sprintNumber = metrics?.current_sprint_number ?? 1
+  const closedSprints = metrics?.velocity.sprints ?? []
 
   const sprintItems = itemIds
     .map((id) => byId.get(id))
@@ -137,7 +147,7 @@ export function SprintView({
       <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
         <div className="flex items-center justify-between gap-2">
           <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
-            Цель спринта
+            Цель спринта №{sprintNumber}
           </h4>
           {onUpdate && !editingGoal && (
             <button
@@ -479,6 +489,113 @@ export function SprintView({
           </div>
         )}
       </section>
+
+      {/* Завершение спринта и архив */}
+      {onCloseSprint && (goal.trim() || totalCount > 0) && (
+        <section className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs">
+          {!closing ? (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-slate-600">
+                Завершите спринт №{sprintNumber}, чтобы зафиксировать его в истории velocity.
+              </span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setClosing(true)}
+                className="shrink-0 rounded border border-indigo-300 bg-white px-2.5 py-1 font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
+              >
+                Завершить спринт
+              </button>
+            </div>
+          ) : (
+            <div className="space-y-2">
+              <p className="font-medium text-slate-800">
+                Архивировать спринт №{sprintNumber} ({doneCount}/{totalCount} задач Done)?
+              </p>
+              <label className="flex items-center gap-2 text-slate-700">
+                <input
+                  type="checkbox"
+                  checked={carryOver}
+                  onChange={(e) => setCarryOver(e.target.checked)}
+                  disabled={busy}
+                />
+                Перенести незавершённые задачи в следующий спринт
+              </label>
+              <label className="flex items-center gap-2 text-slate-600">
+                <span>Единица оценки:</span>
+                <select
+                  aria-label="Единица оценки спринта"
+                  value={estimateUnit}
+                  onChange={(e) => setEstimateUnit(e.target.value)}
+                  disabled={busy}
+                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs"
+                >
+                  <option value="">Без единицы</option>
+                  <option value="SP">SP (story points)</option>
+                  <option value="ч">часы</option>
+                </select>
+              </label>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={async () => {
+                    await onCloseSprint({
+                      estimate_unit: estimateUnit,
+                      carry_over_unfinished: carryOver,
+                    })
+                    setClosing(false)
+                  }}
+                  className="rounded bg-indigo-600 px-3 py-1 font-medium text-white disabled:opacity-40"
+                >
+                  Подтвердить закрытие
+                </button>
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setClosing(false)}
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-600"
+                >
+                  Отмена
+                </button>
+              </div>
+            </div>
+          )}
+        </section>
+      )}
+
+      {closedSprints.length > 0 && (
+        <section className="space-y-1.5 border-t border-slate-100 pt-3 text-xs">
+          <h4 className="font-semibold tracking-wide text-slate-500 uppercase">
+            Архив спринтов ({closedSprints.length})
+          </h4>
+          <ul className="space-y-1.5">
+            {closedSprints.map((s) => {
+              const unit = s.estimate_unit ? ` ${s.estimate_unit}` : ''
+              return (
+                <li
+                  key={s.id}
+                  className="rounded border border-slate-200 bg-slate-50/70 p-2"
+                >
+                  <div className="flex items-center justify-between font-medium text-slate-800">
+                    <span>Спринт №{s.number}</span>
+                    <span>
+                      {s.completed_count}/{s.planned_count} задач
+                      {s.planned_estimate !== null
+                        ? ` · ${s.completed_estimate ?? 0}/${s.planned_estimate}${unit}`
+                        : ''}
+                    </span>
+                  </div>
+                  {s.goal && <p className="mt-0.5 text-[11px] text-slate-500">{s.goal}</p>}
+                </li>
+              )
+            })}
+          </ul>
+          {metrics?.velocity.note && (
+            <p className="text-[11px] text-slate-400">{metrics.velocity.note}</p>
+          )}
+        </section>
+      )}
     </div>
   )
 }

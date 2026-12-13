@@ -4,18 +4,46 @@ from fastapi import Depends, FastAPI, HTTPException
 from pydantic import ValidationError
 from sqlmodel import Session, select
 
-from app import orchestrator, change_sets
+from app import orchestrator, change_sets, metrics as team_metrics
 from app.artifacts import update, ArtifactError
 from app.revisions import bump, revision, ConflictError
 from fastapi.responses import JSONResponse
 from app.config import PRODUCT_SLUG
 from app.llm import LLMError
-from app.models import Member, Project, ProjectVersion, ResearchSource, ChangeSet, engine, init_db
-from app.schemas import (
-    ARTIFACT_SCHEMAS, ChatIn, ChatOut, GotoIn, MemberIn, MemberOut, MessageOut,
-    ProjectCreate, ProjectOut, ProjectSummary, StageOut, SubstepOut, SourceIn, ChangeRequest,
+from app.models import (
+    CeremonySession,
+    ChangeSet,
+    Member,
+    Project,
+    ProjectVersion,
+    ResearchSource,
+    RetroActionItem,
+    SprintRecord,
+    engine,
+    init_db,
+    now,
 )
-from app.stages import STAGE_KEYS, STAGES, first_substep
+from app.schemas import (
+    ARTIFACT_SCHEMAS,
+    CeremonySessionIn,
+    ChangeRequest,
+    ChatIn,
+    ChatOut,
+    GotoIn,
+    MemberIn,
+    MemberOut,
+    MessageOut,
+    ProjectCreate,
+    ProjectOut,
+    ProjectSummary,
+    RetroActionIn,
+    RetroActionPatch,
+    SourceIn,
+    SprintCloseIn,
+    StageOut,
+    SubstepOut,
+)
+from app.stages import CEREMONIES, STAGE_KEYS, STAGES, first_substep
 
 
 @asynccontextmanager
@@ -146,6 +174,12 @@ def update_members(
 
 @app.post("/projects/{project_id}/chat", response_model=ChatOut)
 def chat(body: ChatIn, project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    if body.session_id is not None:
+        if not body.ceremony:
+            raise HTTPException(422, "session_id используется только для церемоний")
+        cs = session.get(CeremonySession, body.session_id)
+        if not cs or cs.project_id != project.id or cs.ceremony != body.ceremony:
+            raise HTTPException(404, "Встреча не найдена")
     try:
         return orchestrator.handle_chat(session, project, body)
     except LLMError as e:
@@ -250,3 +284,136 @@ def change_action(change_id: int, action: str, project: Project = Depends(get_pr
     if not handler:
         raise HTTPException(404, "Неизвестное действие")
     return handler(session, change)
+
+
+@app.get("/projects/{project_id}/metrics")
+def read_metrics(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    artifacts = orchestrator.get_artifacts(session, project.id)
+    return team_metrics.compute_project_metrics(session, project.id, artifacts)
+
+
+@app.post("/projects/{project_id}/sprints/close")
+def close_sprint(
+    body: SprintCloseIn,
+    project: Project = Depends(get_project),
+    session: Session = Depends(get_session),
+):
+    artifacts = orchestrator.get_artifacts(session, project.id)
+    sprint = artifacts.get("sprint", {})
+    if not str(sprint.get("goal", "")).strip() and not sprint.get("item_ids"):
+        raise HTTPException(400, "Текущий спринт пуст: нечего завершать")
+    bump(session, project.id, revision(session, project.id))
+    record, next_sprint = team_metrics.close_current_sprint(
+        session,
+        project.id,
+        artifacts,
+        estimate_unit=body.estimate_unit,
+        carry_over_unfinished=body.carry_over_unfinished,
+    )
+    orchestrator.save_artifact(session, project.id, "sprint", next_sprint)
+    session.commit()
+    session.refresh(record)
+    updated_artifacts = orchestrator.get_artifacts(session, project.id)
+    return {
+        "closed": record,
+        "project": project_out(session, project),
+        "metrics": team_metrics.compute_project_metrics(session, project.id, updated_artifacts),
+    }
+
+
+@app.get("/projects/{project_id}/retro-actions")
+def list_retro_actions(project: Project = Depends(get_project), session: Session = Depends(get_session)):
+    return session.exec(
+        select(RetroActionItem)
+        .where(RetroActionItem.project_id == project.id)
+        .order_by(RetroActionItem.id.desc())
+    ).all()
+
+
+@app.post("/projects/{project_id}/retro-actions")
+def add_retro_action(
+    body: RetroActionIn,
+    project: Project = Depends(get_project),
+    session: Session = Depends(get_session),
+):
+    action_text = body.action.strip()
+    if not action_text:
+        raise HTTPException(422, "Опишите конкретное улучшение процесса")
+    sprint_num = body.sprint_number
+    if sprint_num is None:
+        last = session.exec(
+            select(SprintRecord)
+            .where(SprintRecord.project_id == project.id)
+            .order_by(SprintRecord.number.desc())
+        ).first()
+        sprint_num = (last.number + 1) if last else 1
+    item = RetroActionItem(
+        project_id=project.id,
+        sprint_number=sprint_num,
+        action=action_text,
+        owner=body.owner.strip(),
+        due_date=body.due_date.strip(),
+        effect_signal=body.effect_signal.strip(),
+    )
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+@app.patch("/projects/{project_id}/retro-actions/{action_id}")
+def update_retro_action(
+    action_id: int,
+    body: RetroActionPatch,
+    project: Project = Depends(get_project),
+    session: Session = Depends(get_session),
+):
+    item = session.get(RetroActionItem, action_id)
+    if not item or item.project_id != project.id:
+        raise HTTPException(404, "Улучшение Retro не найдено")
+    for field, value in body.model_dump(exclude_none=True).items():
+        setattr(item, field, value.strip() if isinstance(value, str) else value)
+    session.add(item)
+    session.commit()
+    session.refresh(item)
+    return item
+
+
+@app.get("/projects/{project_id}/ceremonies/{ceremony}/sessions")
+def list_ceremony_sessions(
+    ceremony: str,
+    project: Project = Depends(get_project),
+    session: Session = Depends(get_session),
+):
+    if ceremony not in CEREMONIES:
+        raise HTTPException(404, f"Неизвестная церемония: {ceremony}")
+    return session.exec(
+        select(CeremonySession)
+        .where(CeremonySession.project_id == project.id, CeremonySession.ceremony == ceremony)
+        .order_by(CeremonySession.id.desc())
+    ).all()
+
+
+@app.post("/projects/{project_id}/ceremonies/{ceremony}/sessions")
+def create_ceremony_session(
+    ceremony: str,
+    body: CeremonySessionIn,
+    project: Project = Depends(get_project),
+    session: Session = Depends(get_session),
+):
+    if ceremony not in CEREMONIES:
+        raise HTTPException(404, f"Неизвестная церемония: {ceremony}")
+    title = body.title.strip()
+    if not title:
+        last = session.exec(
+            select(SprintRecord)
+            .where(SprintRecord.project_id == project.id)
+            .order_by(SprintRecord.number.desc())
+        ).first()
+        sprint_num = (last.number + 1) if last else 1
+        title = f"{CEREMONIES[ceremony]} · {now().strftime('%d.%m')} (Спринт {sprint_num})"
+    cs = CeremonySession(project_id=project.id, ceremony=ceremony, title=title)
+    session.add(cs)
+    session.commit()
+    session.refresh(cs)
+    return cs

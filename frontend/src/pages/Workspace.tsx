@@ -1,7 +1,14 @@
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Ceremony, Mode, Project } from '../api/types'
+import type {
+  Ceremony,
+  CeremonySession,
+  Mode,
+  Project,
+  ProjectMetrics,
+  RetroActionItem,
+} from '../api/types'
 import { ArtifactPanel } from '../components/artifacts/ArtifactPanel'
 import { Chat, type ChatMessage } from '../components/Chat'
 import { ModeToggle } from '../components/ModeToggle'
@@ -50,6 +57,9 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   const mounted = useRef(false)
   const [panel, setPanel] = useState<'chat' | 'changes'>('chat')
   const [activeCeremony, setActiveCeremony] = useState<Ceremony | null>(null)
+  const [ceremonySessions, setCeremonySessions] = useState<CeremonySession[]>([])
+  const [activeSessionId, setActiveSessionId] = useState<number | null>(null)
+  const [metrics, setMetrics] = useState<ProjectMetrics | null>(null)
   const [teamOpen, setTeamOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const splitRef = useRef<HTMLDivElement>(null)
@@ -150,9 +160,13 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     }
   }, [projectId])
 
-  // История чата текущего этапа / подшага или выбранной церемонии
+  // История чата текущего этапа / подшага или выбранной церемонии (и сессии)
   const chatStage = activeCeremony ?? project?.stage
-  const chatSubstep = activeCeremony ? null : (project?.substep ?? null)
+  const chatSubstep = activeCeremony
+    ? activeSessionId !== null
+      ? `s${activeSessionId}`
+      : null
+    : (project?.substep ?? null)
   useEffect(() => {
     if (!chatStage) return
     let active = true
@@ -180,6 +194,39 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     }
   }, [projectId, chatStage, chatSubstep])
 
+  const needsMetrics = Boolean(activeCeremony || project?.stage === 'sprint')
+  useEffect(() => {
+    if (!needsMetrics) return
+    let active = true
+    api
+      .getMetrics(projectId)
+      .then((m) => {
+        if (active) setMetrics(m)
+      })
+      .catch(() => {
+        /* метрики опциональны при сетевом сбое */
+      })
+    return () => {
+      active = false
+    }
+  }, [projectId, needsMetrics])
+
+  useEffect(() => {
+    if (!activeCeremony) return
+    let active = true
+    api
+      .getCeremonySessions(projectId, activeCeremony)
+      .then((list) => {
+        if (active) setCeremonySessions(list)
+      })
+      .catch(() => {
+        if (active) setCeremonySessions([])
+      })
+    return () => {
+      active = false
+    }
+  }, [projectId, activeCeremony])
+
   function changeMode(value: Mode) {
     setMode(value)
     saveMode(projectId, value)
@@ -189,7 +236,11 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     if (busyRef.current || !historyReady.current || !project) return false
     lock(true)
     const requestStage = activeCeremony ?? project.stage
-    const requestSubstep = activeCeremony ? null : project.substep
+    const requestSubstep = activeCeremony
+      ? activeSessionId !== null
+        ? `s${activeSessionId}`
+        : null
+      : project.substep
     const tempId = `tmp-${Date.now()}`
     setMessages((list) => [
       ...list,
@@ -199,7 +250,12 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     setChatError(null)
     try {
       const payload = activeCeremony
-        ? { message: text, mode, ceremony: activeCeremony }
+        ? {
+            message: text,
+            mode,
+            ceremony: activeCeremony,
+            ...(activeSessionId !== null ? { session_id: activeSessionId } : {}),
+          }
         : { message: text, mode }
       const res = await api.chat(projectId, payload)
       if (!mounted.current) return false
@@ -254,6 +310,88 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         p ? { ...p, artifacts: { ...p.artifacts, [targetType]: updated } } : p,
       )
       if (targetType === 'goals') setReadyForNext(false)
+      if (targetType === 'backlog' || targetType === 'sprint') {
+        const fresh = await api.getMetrics(projectId).catch(() => null)
+        if (mounted.current && fresh) setMetrics(fresh)
+      }
+    } catch (e) {
+      if (mounted.current) setChatError(errorText(e))
+    } finally {
+      if (mounted.current) lock(false)
+    }
+  }
+
+  async function refreshMetrics() {
+    const fresh = await api.getMetrics(projectId).catch(() => null)
+    if (mounted.current && fresh) setMetrics(fresh)
+  }
+
+  async function handleCloseSprint(opts: {
+    estimate_unit: string
+    carry_over_unfinished: boolean
+  }) {
+    if (busyRef.current) return
+    lock(true)
+    setChatError(null)
+    try {
+      const res = await api.closeSprint(projectId, opts)
+      if (mounted.current) {
+        setProject(res.project)
+        setMetrics(res.metrics)
+      }
+    } catch (e) {
+      if (mounted.current) setChatError(errorText(e))
+    } finally {
+      if (mounted.current) lock(false)
+    }
+  }
+
+  async function handleCreateSession(title = '') {
+    if (busyRef.current || !activeCeremony) return
+    lock(true)
+    setChatError(null)
+    try {
+      const created = await api.createCeremonySession(projectId, activeCeremony, title)
+      if (mounted.current) {
+        setCeremonySessions((list) => [created, ...list])
+        setActiveSessionId(created.id)
+      }
+    } catch (e) {
+      if (mounted.current) setChatError(errorText(e))
+    } finally {
+      if (mounted.current) lock(false)
+    }
+  }
+
+  async function handleAddRetroAction(data: {
+    action: string
+    owner: string
+    due_date: string
+    effect_signal: string
+  }) {
+    if (busyRef.current) return
+    lock(true)
+    setChatError(null)
+    try {
+      await api.addRetroAction(projectId, data)
+      await refreshMetrics()
+    } catch (e) {
+      if (mounted.current) setChatError(errorText(e))
+    } finally {
+      if (mounted.current) lock(false)
+    }
+  }
+
+  async function handleUpdateRetroAction(
+    actionId: number,
+    patch: Partial<Pick<RetroActionItem, 'status' | 'outcome_note'>>,
+  ) {
+    if (busyRef.current) return
+    lock(true)
+    setChatError(null)
+    try {
+      await api.updateRetroAction(projectId, actionId, patch)
+      await refreshMetrics()
     } catch (e) {
       if (mounted.current) setChatError(errorText(e))
     } finally {
@@ -279,11 +417,12 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     if (!project || exporting) return
     setExporting(true)
     try {
-      const [sources, changes] = await Promise.all([
+      const [sources, changes, reportMetrics] = await Promise.all([
         api.getSources(projectId).catch(() => []),
         api.getChanges(projectId).catch(() => []),
+        api.getMetrics(projectId).catch(() => null),
       ])
-      downloadProjectReport(project, sources, changes)
+      downloadProjectReport(project, sources, changes, reportMetrics)
     } finally {
       if (mounted.current) setExporting(false)
     }
@@ -298,6 +437,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         historyReady.current = false
         setHistoryLoading(true)
         setActiveCeremony(null)
+        setActiveSessionId(null)
         setProject(next)
         setPanel('chat')
       }
@@ -311,6 +451,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   function openCeremony(ceremony: Ceremony) {
     if (busyRef.current) return
     setActiveCeremony(ceremony)
+    setActiveSessionId(null)
+    setCeremonySessions([])
     setPanel('chat')
   }
 
@@ -491,7 +633,14 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
               <TeamProgressPanel
                 project={project}
                 ceremony={activeCeremony}
+                metrics={metrics}
+                sessions={ceremonySessions}
+                activeSessionId={activeSessionId}
                 busy={busy}
+                onSelectSession={setActiveSessionId}
+                onCreateSession={handleCreateSession}
+                onAddRetroAction={handleAddRetroAction}
+                onUpdateRetroAction={handleUpdateRetroAction}
                 onQuickPrompt={(text) => void send(text)}
                 onUpdateOther={(type, patch) => updateArtifact(patch, type)}
                 onOpenTeam={() => setTeamOpen(true)}
@@ -502,12 +651,14 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                 substep={project.substep}
                 artifact={project.artifacts[project.stage]}
                 artifacts={project.artifacts}
+                metrics={metrics}
                 members={project.members}
                 busy={busy}
                 onUpdate={(patch) => updateArtifact(patch)}
                 onUpdateOther={(type, patch) => updateArtifact(patch, type)}
                 onOpenChanges={() => setPanel('changes')}
                 onQuickPrompt={(text) => void send(text)}
+                onCloseSprint={handleCloseSprint}
               />
             )}
           </div>

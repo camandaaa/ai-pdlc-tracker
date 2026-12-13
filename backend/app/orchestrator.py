@@ -2,6 +2,7 @@
 
 from sqlmodel import Session, select
 
+from app import metrics as team_metrics
 from app.agents import get_agent
 from app.agents.base import ProjectContext
 from app.models import Artifact, Member, Message, Project, ResearchSource, now
@@ -20,8 +21,11 @@ def save_artifact(session: Session, project_id: int, type_: str, data: dict) -> 
     row = session.exec(
         select(Artifact).where(Artifact.project_id == project_id, Artifact.type == type_)
     ).first()
+    old_data = row.data if row is not None else None
     if row is None:
         row = Artifact(project_id=project_id, type=type_)
+    if type_ == "backlog":
+        team_metrics.record_backlog_status_events(session, project_id, old_data, data)
     row.data = data
     row.updated_at = now()
     session.add(row)
@@ -36,23 +40,34 @@ def get_history(session: Session, project_id: int, stage: str, substep: str | No
     return list(session.exec(query).all())
 
 
-def build_context(session: Session, project: Project, history: list[Message]) -> ProjectContext:
+def build_context(
+    session: Session,
+    project: Project,
+    history: list[Message],
+    include_metrics: bool = False,
+) -> ProjectContext:
     members = session.exec(select(Member).where(Member.project_id == project.id)).all()
     last_hint = next((m.hint_level for m in reversed(history) if m.role == "assistant"), 0)
+    artifacts = get_artifacts(session, project.id)
+    computed = team_metrics.compute_project_metrics(session, project.id, artifacts) if include_metrics else None
     return ProjectContext(
         project_name=project.name,
         members=[{"name": m.name, "role": m.role} for m in members],
-        artifacts=get_artifacts(session, project.id),
+        artifacts=artifacts,
         history=[{"role": m.role, "content": m.content} for m in history],
         hint_level=last_hint,
         sources=[{ "id": s.id, "title": s.title, "text": s.text, "kind": s.kind } for s in session.exec(select(ResearchSource).where(ResearchSource.project_id == project.id)).all()],
+        metrics=computed,
     )
 
 
 def handle_chat(session: Session, project: Project, body: ChatIn) -> ChatOut:
-    # Церемонии — отдельные чаты вне этапов
+    # Церемонии — отдельные чаты вне этапов (поддерживают отдельные встречи через substep='s<id>')
     stage = body.ceremony or project.stage
-    substep = None if body.ceremony else project.substep
+    if body.ceremony:
+        substep = f"s{body.session_id}" if body.session_id is not None else None
+    else:
+        substep = project.substep
 
     agent = get_agent(stage, substep)
     if agent is None:
@@ -61,7 +76,7 @@ def handle_chat(session: Session, project: Project, body: ChatIn) -> ChatOut:
 
     expected = revision(session, project.id)
     history = get_history(session, project.id, stage, substep)
-    ctx = build_context(session, project, history)
+    ctx = build_context(session, project, history, include_metrics=bool(body.ceremony))
     result = agent.run(ctx, body.message, body.mode)  # LLMError уходит наверх, ничего не сохранив
 
     bump(session, project.id, expected)

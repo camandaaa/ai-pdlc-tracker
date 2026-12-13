@@ -104,4 +104,26 @@ describe('SprintView', () => {
     fireEvent.click(screen.getByText('Сохранить'))
     expect(onUpdate).toHaveBeenCalledWith({ goal: 'Новая цель спринта' })
   })
+
+  it('closes current sprint with carry-over and estimate unit options', () => {
+    const onCloseSprint = vi.fn().mockResolvedValue(undefined)
+    render(
+      <SprintView
+        artifact={sprint}
+        artifacts={{ backlog }}
+        members={members}
+        onCloseSprint={onCloseSprint}
+      />,
+    )
+
+    fireEvent.click(screen.getByText('Завершить спринт'))
+    fireEvent.change(screen.getByLabelText('Единица оценки спринта'), {
+      target: { value: 'SP' },
+    })
+    fireEvent.click(screen.getByText('Подтвердить закрытие'))
+    expect(onCloseSprint).toHaveBeenCalledWith({
+      estimate_unit: 'SP',
+      carry_over_unfinished: true,
+    })
+  })
 })

@@ -1,5 +1,5 @@
 import type { ComponentType } from 'react'
-import type { Member } from '../../api/types'
+import type { Member, ProjectMetrics } from '../../api/types'
 import { BacklogView } from './BacklogView'
 import { CanvasView } from './CanvasView'
 import { GoalsView } from './GoalsView'
@@ -12,6 +12,7 @@ interface ViewProps {
   // eslint-disable-next-line @typescript-eslint/no-explicit-any
   artifact: any
   artifacts?: Record<string, unknown>
+  metrics?: ProjectMetrics | null
   substep?: string | null
   members?: Member[]
   busy?: boolean
@@ -20,6 +21,7 @@ interface ViewProps {
   onUpdateOther?: (type: string, patch: Record<string, unknown>) => Promise<void>
   onOpenChanges?: () => void
   onQuickPrompt?: (text: string) => void
+  onCloseSprint?: (opts: { estimate_unit: string; carry_over_unfinished: boolean }) => Promise<void>
 }
 
 // Этап -> как показать его артефакт рядом с чатом. Новый этап — одна строка здесь.
@@ -38,12 +40,14 @@ interface ArtifactPanelProps {
   substep?: string | null
   artifact: unknown
   artifacts?: Record<string, unknown>
+  metrics?: ProjectMetrics | null
   members?: Member[]
   busy?: boolean
   onUpdate?: (patch: Record<string, unknown>) => Promise<void>
   onUpdateOther?: (type: string, patch: Record<string, unknown>) => Promise<void>
   onOpenChanges?: () => void
   onQuickPrompt?: (text: string) => void
+  onCloseSprint?: (opts: { estimate_unit: string; carry_over_unfinished: boolean }) => Promise<void>
 }
 
 export function ArtifactPanel({
@@ -51,12 +55,14 @@ export function ArtifactPanel({
   substep,
   artifact,
   artifacts,
+  metrics,
   members,
   busy = false,
   onUpdate,
   onUpdateOther,
   onOpenChanges,
   onQuickPrompt,
+  onCloseSprint,
 }: ArtifactPanelProps) {
   const entry = VIEWS[stage]
   if (!entry) return null
@@ -68,6 +74,7 @@ export function ArtifactPanel({
       <View
         artifact={artifact ?? {}}
         artifacts={artifacts}
+        metrics={metrics}
         substep={substep}
         members={members}
         busy={busy}
@@ -75,6 +82,7 @@ export function ArtifactPanel({
         onUpdateOther={onUpdateOther}
         onOpenChanges={onOpenChanges}
         onQuickPrompt={onQuickPrompt}
+        onCloseSprint={onCloseSprint}
       />
     </aside>
   )

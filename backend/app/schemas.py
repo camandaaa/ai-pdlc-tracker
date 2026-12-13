@@ -188,6 +188,7 @@ class ChatIn(BaseModel):
     message: str = Field(min_length=1)
     mode: Mode = "teach"
     ceremony: Ceremony | None = None
+    session_id: int | None = None
 
 
 class ChatOut(BaseModel):
@@ -238,3 +239,28 @@ class SourceIn(BaseModel):
 class ChangeRequest(BaseModel):
     message: str = Field(min_length=1, max_length=5000)
     source_ids: list[int] = Field(min_length=1, max_length=10)
+
+
+class SprintCloseIn(BaseModel):
+    estimate_unit: str = Field(default="", max_length=20)
+    carry_over_unfinished: bool = False
+
+
+class RetroActionIn(BaseModel):
+    action: str = Field(min_length=1, max_length=500)
+    owner: str = Field(default="", max_length=120)
+    due_date: str = Field(default="", max_length=60)
+    effect_signal: str = Field(default="", max_length=300)
+    sprint_number: int | None = None
+
+
+class RetroActionPatch(BaseModel):
+    status: Literal["open", "done", "dropped"] | None = None
+    outcome_note: str | None = Field(default=None, max_length=500)
+    owner: str | None = Field(default=None, max_length=120)
+    due_date: str | None = Field(default=None, max_length=60)
+    effect_signal: str | None = Field(default=None, max_length=300)
+
+
+class CeremonySessionIn(BaseModel):
+    title: str = Field(default="", max_length=120)

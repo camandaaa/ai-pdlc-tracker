@@ -70,6 +70,62 @@ class ChangeSet(SQLModel, table=True):
     created_at: datetime = Field(default_factory=now)
 
 
+class TaskStatusEvent(SQLModel, table=True):
+    """История переходов статусов задач бэклога для честных burndown и cycle time."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    item_id: str = Field(index=True)
+    from_status: str | None = None
+    to_status: str
+    created_at: datetime = Field(default_factory=now, index=True)
+
+
+class SprintRecord(SQLModel, table=True):
+    """Архив завершённого спринта для расчёта реального velocity между спринтами."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    number: int
+    goal: str = ""
+    estimate_unit: str = ""
+    planned_count: int = 0
+    completed_count: int = 0
+    planned_estimate: int | None = None
+    completed_estimate: int | None = None
+    human_completed: int = 0
+    agent_completed: int = 0
+    item_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    completed_item_ids: list[str] = Field(default_factory=list, sa_column=Column(JSON))
+    started_at: datetime = Field(default_factory=now)
+    closed_at: datetime = Field(default_factory=now)
+
+
+class RetroActionItem(SQLModel, table=True):
+    """Сохранённые улучшения процесса с Retro для проверки на следующей ретроспективе."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    sprint_number: int = 1
+    action: str
+    owner: str = ""
+    due_date: str = ""
+    effect_signal: str = ""
+    status: str = "open"  # open | done | dropped
+    outcome_note: str = ""
+    created_at: datetime = Field(default_factory=now)
+
+
+class CeremonySession(SQLModel, table=True):
+    """Отдельная встреча Daily / Demo / Retro (привязывается через Message.substep='s<id>')."""
+
+    id: int | None = Field(default=None, primary_key=True)
+    project_id: int = Field(foreign_key="project.id", index=True)
+    ceremony: str = Field(index=True)  # daily | demo | retro
+    title: str
+    created_at: datetime = Field(default_factory=now)
+
+
 engine = create_engine(settings.database_url, connect_args={"check_same_thread": False})
 
 

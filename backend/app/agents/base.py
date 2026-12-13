@@ -20,6 +20,7 @@ class ProjectContext:
     history: list[dict]  # [{role, content}] — чат текущего этапа / подшага
     hint_level: int = 0  # ступень подсказки из последнего ответа тренера
     sources: list[dict] = field(default_factory=list)
+    metrics: dict | None = None
 
 
 @dataclass

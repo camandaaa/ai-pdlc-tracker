@@ -5,6 +5,7 @@ import type {
   GoalsArtifact,
   IkrArtifact,
   Project,
+  ProjectMetrics,
   ResearchArtifact,
   ResearchSource,
   SprintArtifact,
@@ -16,6 +17,7 @@ export function buildProjectReportMarkdown(
   project: Project,
   sources: ResearchSource[] = [],
   changes: ChangeSet[] = [],
+  metrics: ProjectMetrics | null = null,
 ): string {
   const lines: string[] = [
     `# Проект «${project.name}»`,
@@ -176,6 +178,36 @@ export function buildProjectReportMarkdown(
     }
   }
 
+  if (metrics && (metrics.velocity.sprints.length > 0 || metrics.retro_actions.items.length > 0)) {
+    lines.push('', '## 9. История спринтов и улучшения Retro')
+    if (metrics.velocity.sprints.length > 0) {
+      lines.push('', '### Архив спринтов (Velocity)')
+      lines.push('| Спринт | Цель | Выполнено задач | Человек / ИИ-агент | Оценка Done |')
+      lines.push('|---|---|---|---|---|')
+      for (const s of metrics.velocity.sprints) {
+        const unit = s.estimate_unit ? ` ${s.estimate_unit}` : ''
+        const est =
+          s.planned_estimate !== null
+            ? `${s.completed_estimate ?? 0}/${s.planned_estimate}${unit}`
+            : '—'
+        lines.push(
+          `| №${s.number} | ${(s.goal || '—').replace(/\|/g, '/')} | ${s.completed_count}/${s.planned_count} | ${s.human_completed} / ${s.agent_completed} | ${est} |`,
+        )
+      }
+      lines.push('', `_${metrics.velocity.note}_`)
+    }
+    if (metrics.retro_actions.items.length > 0) {
+      lines.push('', '### Улучшения процесса (Retro Action Items)')
+      for (const a of metrics.retro_actions.items) {
+        const meta = [a.owner, a.due_date ? `до ${a.due_date}` : '', a.effect_signal ? `признак: ${a.effect_signal}` : '']
+          .filter(Boolean)
+          .join(' · ')
+        lines.push(`- [${a.status}] (Спринт ${a.sprint_number}) **${a.action}**${meta ? ` — ${meta}` : ''}`)
+        if (a.outcome_note) lines.push(`  - Итог проверки: ${a.outcome_note}`)
+      }
+    }
+  }
+
   return lines.join('\n') + '\n'
 }
 
@@ -183,8 +215,9 @@ export function downloadProjectReport(
   project: Project,
   sources: ResearchSource[] = [],
   changes: ChangeSet[] = [],
+  metrics: ProjectMetrics | null = null,
 ): void {
-  const md = buildProjectReportMarkdown(project, sources, changes)
+  const md = buildProjectReportMarkdown(project, sources, changes, metrics)
   const blob = new Blob([md], { type: 'text/markdown;charset=utf-8' })
   const url = URL.createObjectURL(blob)
   const a = document.createElement('a')
