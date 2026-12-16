@@ -56,7 +56,7 @@ export function StageSidebar({
                         type="button"
                         disabled={disabled || active}
                         onClick={() => onGoto(stage.key, s.key)}
-                        className={`w-full rounded px-2 py-1 text-left text-xs transition ${
+                        className={`w-full rounded px-2.5 py-1.5 text-left text-sm transition ${
                           active
                             ? 'bg-indigo-100/70 font-medium text-indigo-800'
                             : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800 disabled:opacity-50'
@@ -75,7 +75,7 @@ export function StageSidebar({
 
       {onSelectCeremony && (
         <div className="mt-4 border-t border-slate-200 pt-3">
-          <p className="mb-1.5 px-3 text-[11px] font-semibold tracking-wide text-slate-400 uppercase">
+          <p className="mb-1.5 px-3 text-xs font-semibold tracking-wide text-slate-400 uppercase">
             Церемонии и прогресс
           </p>
           <div className="flex flex-col gap-0.5">
@@ -94,7 +94,7 @@ export function StageSidebar({
                   }`}
                 >
                   <span>{c.title}</span>
-                  <span className="text-[11px] text-slate-400">{c.hint}</span>
+                  <span className="text-xs text-slate-400">{c.hint}</span>
                 </button>
               )
             })}

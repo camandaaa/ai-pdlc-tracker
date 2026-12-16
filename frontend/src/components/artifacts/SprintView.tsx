@@ -146,7 +146,7 @@ export function SprintView({
       {/* Цель спринта */}
       <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-3">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+          <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
             Цель спринта №{sprintNumber}
           </h4>
           {onUpdate && !editingGoal && (
@@ -157,7 +157,7 @@ export function SprintView({
                 setGoalDraft(goal)
                 setEditingGoal(true)
               }}
-              className="text-xs text-indigo-600 hover:underline disabled:opacity-40"
+              className="text-sm text-indigo-600 hover:underline disabled:opacity-40"
             >
               {goal ? 'Изменить' : 'Задать'}
             </button>
@@ -172,14 +172,14 @@ export function SprintView({
               onChange={(e) => setGoalDraft(e.target.value)}
               disabled={busy}
               placeholder="Какой проверяемый результат команда покажет к концу спринта?"
-              className="w-full rounded border border-slate-300 bg-white p-2 text-xs focus:border-indigo-500 focus:outline-none"
+              className="w-full rounded border border-slate-300 bg-white p-2 text-sm focus:border-indigo-500 focus:outline-none"
             />
             <div className="flex gap-2">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void saveGoal()}
-                className="rounded bg-indigo-600 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
+                className="rounded bg-indigo-600 px-2.5 py-1.5 text-sm font-medium text-white disabled:opacity-40"
               >
                 Сохранить
               </button>
@@ -187,7 +187,7 @@ export function SprintView({
                 type="button"
                 disabled={busy}
                 onClick={() => setEditingGoal(false)}
-                className="rounded border border-slate-300 bg-white px-2.5 py-1 text-xs text-slate-600"
+                className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-600"
               >
                 Отмена
               </button>
@@ -196,14 +196,14 @@ export function SprintView({
         ) : goal ? (
           <p className="mt-1 whitespace-pre-wrap text-slate-800">{goal}</p>
         ) : (
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-sm text-slate-400">
             Пока не сформулирована — обсудите цель и capacity спринта с тренером.
           </p>
         )}
       </section>
 
       {/* Прогресс и баланс Человек / ИИ-агент */}
-      <section className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
+      <section className="space-y-2 rounded-lg border border-slate-200 p-3 text-sm">
         <div className="flex items-center justify-between text-slate-600">
           <span>
             Прогресс: <strong>{doneCount}</strong> из {totalCount} ({progressPct}%)
@@ -224,13 +224,13 @@ export function SprintView({
             ИИ-агент: {agentItems.length}
           </span>
         </div>
-        <p className="text-[11px] text-slate-500">
+        <p className="text-xs text-slate-500">
           Закладывайте время команды на постановку поручений агентам и ревью diff — «агент написал код» не равно Done.
         </p>
       </section>
 
       {unownedAgentItems.length > 0 && (
-        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-xs text-amber-900">
+        <div className="rounded-lg border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
           ⚠ Назначьте владельца-человека для ревью задач ИИ-агента:{' '}
           {unownedAgentItems.map((i) => `${i.id} («${i.title}»)`).join(', ')}.
         </div>
@@ -239,10 +239,10 @@ export function SprintView({
       {/* Нагрузка по команде */}
       {members.length > 0 && totalCount > 0 && (
         <section className="space-y-1.5">
-          <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+          <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
             Владельцы задач ({members.length} чел.)
           </h4>
-          <div className="flex flex-wrap gap-1.5 text-xs">
+          <div className="flex flex-wrap gap-1.5 text-sm">
             {members.map((m) => {
               const owned = sprintItems.filter((i) => i.assignee === m.name)
               const reviews = owned.filter((i) => i.executor === 'agent').length
@@ -263,7 +263,7 @@ export function SprintView({
       {/* Задачи спринта */}
       <section className="space-y-2.5">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+          <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
             Задачи спринта ({totalCount})
           </h4>
           {onUpdate && backlog.length > 0 && (
@@ -271,7 +271,7 @@ export function SprintView({
               type="button"
               disabled={busy}
               onClick={() => setPicking((v) => !v)}
-              className="text-xs text-indigo-600 hover:underline disabled:opacity-40"
+              className="text-sm text-indigo-600 hover:underline disabled:opacity-40"
             >
               {picking ? 'Скрыть бэклог' : '+ Взять из бэклога'}
             </button>
@@ -279,7 +279,7 @@ export function SprintView({
         </div>
 
         {picking && onUpdate && (
-          <div className="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50/40 p-2.5 text-xs">
+          <div className="space-y-1.5 rounded-lg border border-indigo-200 bg-indigo-50/40 p-2.5 text-sm">
             <p className="font-medium text-indigo-950">Доступные задачи бэклога</p>
             {availableItems.length === 0 ? (
               <p className="text-slate-500">
@@ -292,11 +292,11 @@ export function SprintView({
                   className="flex items-center justify-between gap-2 rounded border border-slate-200 bg-white px-2 py-1.5"
                 >
                   <div className="min-w-0">
-                    <span className="mr-1 font-mono text-[10px] text-slate-400">
+                    <span className="mr-1 font-mono text-xs text-slate-400">
                       {item.id}
                     </span>
                     <span className="font-medium text-slate-800">{item.title}</span>
-                    <span className="ml-1.5 text-[10px] text-slate-500">
+                    <span className="ml-1.5 text-xs text-slate-500">
                       ({item.executor === 'agent' ? 'ИИ-агент' : 'Человек'})
                     </span>
                   </div>
@@ -304,7 +304,7 @@ export function SprintView({
                     type="button"
                     disabled={busy}
                     onClick={() => void addToSprint(item.id)}
-                    className="shrink-0 rounded bg-indigo-600 px-2 py-0.5 text-[11px] font-medium text-white disabled:opacity-40"
+                    className="shrink-0 rounded bg-indigo-600 px-2.5 py-1.5 text-sm font-medium text-white disabled:opacity-40"
                   >
                     + В спринт
                   </button>
@@ -315,11 +315,11 @@ export function SprintView({
         )}
 
         {backlog.length === 0 ? (
-          <p className="text-xs text-slate-400">
+          <p className="text-sm text-slate-400">
             Бэклог пока пуст — сначала соберите задачи на этапе «Бэклог», чтобы включить их в спринт.
           </p>
         ) : totalCount === 0 ? (
-          <p className="text-xs text-slate-400">
+          <p className="text-sm text-slate-400">
             Задачи в спринт ещё не выбраны. Обсудите набор задач с тренером или нажмите «+ Взять из бэклога».
           </p>
         ) : (
@@ -337,7 +337,7 @@ export function SprintView({
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <span className="mr-1.5 font-mono text-[11px] text-slate-400">
+                      <span className="mr-1.5 font-mono text-xs text-slate-400">
                         {item.id}
                       </span>
                       <span className="font-medium text-slate-800">{item.title}</span>
@@ -349,14 +349,14 @@ export function SprintView({
                         onClick={() => void removeFromSprint(item.id)}
                         title="Убрать из спринта"
                         aria-label={`Убрать задачу ${item.title} из спринта`}
-                        className="shrink-0 text-xs text-slate-400 hover:text-rose-600 disabled:opacity-30"
+                        className="shrink-0 text-sm text-slate-400 hover:text-rose-600 disabled:opacity-30"
                       >
                         ✕
                       </button>
                     )}
                   </div>
 
-                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-xs">
+                  <div className="mt-1.5 flex flex-wrap items-center gap-1.5 text-sm">
                     <span className={`rounded px-1.5 py-0.5 font-medium ${pMeta.style}`}>
                       {pMeta.label}
                     </span>
@@ -377,7 +377,7 @@ export function SprintView({
                   </div>
 
                   {onUpdateOther && (
-                    <div className="mt-2 grid grid-cols-2 gap-1.5 text-xs">
+                    <div className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-1.5 text-sm">
                       <select
                         aria-label={`Статус задачи спринта ${item.title}`}
                         value={item.status}
@@ -387,7 +387,7 @@ export function SprintView({
                             status: e.target.value as BacklogItem['status'],
                           })
                         }
-                        className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1"
+                        className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5"
                       >
                         {Object.entries(STATUS_LABELS).map(([k, label]) => (
                           <option key={k} value={k}>
@@ -403,7 +403,7 @@ export function SprintView({
                           onChange={(e) =>
                             void patchBacklogItem(item.id, { assignee: e.target.value })
                           }
-                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1"
+                          className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5"
                         >
                           <option value="">
                             {isAgent ? 'Назначить ревьюера' : 'Без владельца'}
@@ -423,18 +423,18 @@ export function SprintView({
                   )}
 
                   {isAgent && (
-                    <details className="mt-2.5 rounded-md border border-violet-200 bg-violet-50/50 p-2 text-xs">
+                    <details className="mt-2.5 rounded-md border border-violet-200 bg-violet-50/50 p-2 text-sm">
                       <summary className="cursor-pointer font-medium text-violet-900">
                         Бриф для ИИ-агента и чек-лист DoD
                       </summary>
                       <div className="mt-2 space-y-2">
-                        <pre className="overflow-x-auto rounded border border-violet-200 bg-white p-2 font-sans text-[11px] whitespace-pre-wrap text-slate-700">
+                        <pre className="overflow-x-auto rounded border border-violet-200 bg-white p-2 font-mono text-sm whitespace-pre-wrap text-slate-700">
                           {buildAgentBrief(item, goal)}
                         </pre>
                         <button
                           type="button"
                           onClick={() => void copyBrief(item)}
-                          className="rounded bg-violet-600 px-2.5 py-1 text-[11px] font-medium text-white hover:bg-violet-700"
+                          className="rounded bg-violet-600 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-violet-700"
                         >
                           {copiedId === item.id ? 'Скопировано ✓' : 'Скопировать бриф'}
                         </button>
@@ -445,7 +445,7 @@ export function SprintView({
                           {DOD_ITEMS.map((label, idx) => (
                             <label
                               key={idx}
-                              className="flex items-start gap-1.5 text-[11px] text-slate-700"
+                              className="flex items-start gap-1.5 text-sm text-slate-700"
                             >
                               <input
                                 type="checkbox"
@@ -457,7 +457,7 @@ export function SprintView({
                             </label>
                           ))}
                           {item.status === 'done' && !allDodChecked && (
-                            <p className="text-[11px] text-amber-800">
+                            <p className="text-xs text-amber-800">
                               ⚠ Задача отмечена «Готово», но не все пункты DoD проверены.
                             </p>
                           )}
@@ -472,7 +472,7 @@ export function SprintView({
         )}
 
         {missingIds.length > 0 && (
-          <div className="rounded border border-amber-200 bg-amber-50 p-2 text-xs text-amber-900">
+          <div className="rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-900">
             Не найдены в бэклоге: {missingIds.join(', ')}
             {onUpdate &&
               missingIds.map((id) => (
@@ -492,7 +492,7 @@ export function SprintView({
 
       {/* Завершение спринта и архив */}
       {onCloseSprint && (goal.trim() || totalCount > 0) && (
-        <section className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-xs">
+        <section className="rounded-lg border border-slate-200 bg-slate-50/60 p-3 text-sm">
           {!closing ? (
             <div className="flex items-center justify-between gap-2">
               <span className="text-slate-600">
@@ -502,7 +502,7 @@ export function SprintView({
                 type="button"
                 disabled={busy}
                 onClick={() => setClosing(true)}
-                className="shrink-0 rounded border border-indigo-300 bg-white px-2.5 py-1 font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
+                className="shrink-0 rounded border border-indigo-300 bg-white px-2.5 py-1.5 font-medium text-indigo-700 hover:bg-indigo-50 disabled:opacity-40"
               >
                 Завершить спринт
               </button>
@@ -528,7 +528,7 @@ export function SprintView({
                   value={estimateUnit}
                   onChange={(e) => setEstimateUnit(e.target.value)}
                   disabled={busy}
-                  className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs"
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
                 >
                   <option value="">Без единицы</option>
                   <option value="SP">SP (story points)</option>
@@ -546,7 +546,7 @@ export function SprintView({
                     })
                     setClosing(false)
                   }}
-                  className="rounded bg-indigo-600 px-3 py-1 font-medium text-white disabled:opacity-40"
+                  className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white disabled:opacity-40"
                 >
                   Подтвердить закрытие
                 </button>
@@ -554,7 +554,7 @@ export function SprintView({
                   type="button"
                   disabled={busy}
                   onClick={() => setClosing(false)}
-                  className="rounded border border-slate-300 bg-white px-2.5 py-1 text-slate-600"
+                  className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-600"
                 >
                   Отмена
                 </button>
@@ -565,7 +565,7 @@ export function SprintView({
       )}
 
       {closedSprints.length > 0 && (
-        <section className="space-y-1.5 border-t border-slate-100 pt-3 text-xs">
+        <section className="space-y-1.5 border-t border-slate-100 pt-3 text-sm">
           <h4 className="font-semibold tracking-wide text-slate-500 uppercase">
             Архив спринтов ({closedSprints.length})
           </h4>
@@ -586,13 +586,13 @@ export function SprintView({
                         : ''}
                     </span>
                   </div>
-                  {s.goal && <p className="mt-0.5 text-[11px] text-slate-500">{s.goal}</p>}
+                  {s.goal && <p className="mt-0.5 text-xs text-slate-500">{s.goal}</p>}
                 </li>
               )
             })}
           </ul>
           {metrics?.velocity.note && (
-            <p className="text-[11px] text-slate-400">{metrics.velocity.note}</p>
+            <p className="text-xs text-slate-400">{metrics.velocity.note}</p>
           )}
         </section>
       )}

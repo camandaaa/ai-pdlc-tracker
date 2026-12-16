@@ -55,7 +55,7 @@ export function ResearchView({
   return (
     <div className="space-y-4 text-sm">
       {substep === 'synthesis' && onOpenChanges && (
-        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-900">
+        <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
           <p>
             Для разбора результатов нужны обезличенные реальные интервью. Добавьте их в панели источников, затем обсудите выводы здесь.
           </p>
@@ -63,7 +63,7 @@ export function ResearchView({
             type="button"
             disabled={busy}
             onClick={onOpenChanges}
-            className="mt-2 rounded bg-indigo-600 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+            className="mt-2 rounded bg-indigo-600 px-2.5 py-1.5 font-medium text-white disabled:opacity-40"
           >
             Открыть «Источники и пересмотр»
           </button>
@@ -71,11 +71,11 @@ export function ResearchView({
       )}
 
       <section>
-        <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
           Гипотезы
         </h4>
         {hypotheses.length === 0 ? (
-          <p className="mt-1 text-xs text-slate-400">Пока не сформулированы</p>
+          <p className="mt-1 text-sm text-slate-400">Пока не сформулированы</p>
         ) : (
           <ul className="mt-2 space-y-2">
             {hypotheses.map((h, i) => {
@@ -85,7 +85,7 @@ export function ResearchView({
                 <li key={i} className="rounded-lg border border-slate-200 p-2.5">
                   <div className="flex items-start justify-between gap-2">
                     <p className="text-slate-800">{h.text}</p>
-                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-[11px] font-medium ${meta.badge}`}>
+                    <span className={`shrink-0 rounded px-1.5 py-0.5 text-xs font-medium ${meta.badge}`}>
                       {meta.label}
                     </span>
                   </div>
@@ -97,7 +97,7 @@ export function ResearchView({
                           type="button"
                           disabled={busy || status === st}
                           onClick={() => void setHypothesisStatus(i, st)}
-                          className={`rounded border px-2 py-0.5 text-[11px] ${
+                          className={`rounded border px-2.5 py-1.5 text-sm ${
                             status === st
                               ? 'border-indigo-300 bg-indigo-50 font-medium text-indigo-800'
                               : 'border-slate-200 text-slate-500 hover:bg-slate-50 disabled:opacity-40'
@@ -116,17 +116,17 @@ export function ResearchView({
       </section>
 
       <section>
-        <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
           Респонденты
         </h4>
         <p className="mt-1 whitespace-pre-wrap text-slate-700">
-          {artifact.respondents || <span className="text-xs text-slate-400">Пока не определены</span>}
+          {artifact.respondents || <span className="text-sm text-slate-400">Пока не определены</span>}
         </p>
       </section>
 
       <section className="rounded-lg border border-amber-200 bg-amber-50/50 p-3">
         <div className="flex items-center justify-between gap-2">
-          <h4 className="text-xs font-semibold tracking-wide text-amber-900 uppercase">
+          <h4 className="text-sm font-semibold tracking-wide text-amber-900 uppercase">
             Учебный респондент (Persona)
           </h4>
           {onUpdate && !editingPersona && (
@@ -134,7 +134,7 @@ export function ResearchView({
               type="button"
               disabled={busy}
               onClick={startPersonaEdit}
-              className="text-xs text-amber-800 hover:underline disabled:opacity-40"
+              className="text-sm text-amber-800 hover:underline disabled:opacity-40"
             >
               {persona?.name || persona?.description ? 'Изменить' : 'Задать'}
             </button>
@@ -148,7 +148,7 @@ export function ResearchView({
               onChange={(e) => setPersonaDraft((p) => ({ ...p, name: e.target.value }))}
               disabled={busy}
               placeholder="Например: Алексей, первокурсник ИРИТ-РТФ"
-              className="w-full rounded border border-amber-300 bg-white px-2 py-1 text-xs"
+              className="w-full rounded border border-amber-300 bg-white px-2.5 py-1.5 text-sm"
             />
             <textarea
               aria-label="Описание персоны"
@@ -157,14 +157,14 @@ export function ResearchView({
               onChange={(e) => setPersonaDraft((p) => ({ ...p, description: e.target.value }))}
               disabled={busy}
               placeholder="Контекст, привычки и текущие сложности"
-              className="w-full rounded border border-amber-300 bg-white px-2 py-1 text-xs"
+              className="w-full rounded border border-amber-300 bg-white px-2.5 py-1.5 text-sm"
             />
             <div className="flex gap-2">
               <button
                 type="button"
                 disabled={busy}
                 onClick={() => void savePersona()}
-                className="rounded bg-amber-700 px-2.5 py-1 text-xs font-medium text-white disabled:opacity-40"
+                className="rounded bg-amber-700 px-2.5 py-1.5 text-sm font-medium text-white disabled:opacity-40"
               >
                 Сохранить
               </button>
@@ -172,38 +172,38 @@ export function ResearchView({
                 type="button"
                 disabled={busy}
                 onClick={() => setEditingPersona(false)}
-                className="rounded border border-amber-300 px-2.5 py-1 text-xs text-amber-900"
+                className="rounded border border-amber-300 px-2.5 py-1.5 text-sm text-amber-900"
               >
                 Отмена
               </button>
             </div>
           </div>
         ) : persona?.name || persona?.description ? (
-          <div className="mt-1.5 space-y-1 text-xs text-amber-950">
+          <div className="mt-1.5 space-y-1 text-sm text-amber-950">
             {persona.name && <p className="font-medium">{persona.name}</p>}
             {persona.description && (
               <p className="whitespace-pre-wrap text-amber-900/90">{persona.description}</p>
             )}
           </div>
         ) : (
-          <p className="mt-1 text-xs text-amber-800/70">
+          <p className="mt-1 text-sm text-amber-800/70">
             Пока не задан — тренер создаст его на плане или вопросах для подшага «Тренажёр».
           </p>
         )}
       </section>
 
       <section>
-        <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+        <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
           Вопросы ({questions.length})
         </h4>
         {questions.length === 0 ? (
-          <p className="mt-1 text-xs text-slate-400">Пока нет вопросов</p>
+          <p className="mt-1 text-sm text-slate-400">Пока нет вопросов</p>
         ) : (
           <div className="mt-1.5 space-y-2">
             {questions.map((q, i) => (
               <div key={i} className="rounded border border-slate-200 p-2">
                 <p className="text-slate-800">{q.text}</p>
-                {q.issue && <p className="mt-1 text-xs text-amber-700">⚠ {q.issue}</p>}
+                {q.issue && <p className="mt-1 text-sm text-amber-700">⚠ {q.issue}</p>}
               </div>
             ))}
           </div>
@@ -212,7 +212,7 @@ export function ResearchView({
 
       <section>
         <div className="flex items-center justify-between">
-          <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+          <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
             Наблюдения и выводы ({insights.length})
           </h4>
           {onOpenChanges && substep !== 'synthesis' && (
@@ -220,14 +220,14 @@ export function ResearchView({
               type="button"
               disabled={busy}
               onClick={onOpenChanges}
-              className="text-xs text-indigo-600 hover:underline disabled:opacity-40"
+              className="text-sm text-indigo-600 hover:underline disabled:opacity-40"
             >
               Источники →
             </button>
           )}
         </div>
         {insights.length === 0 ? (
-          <p className="mt-1 text-xs text-slate-400">
+          <p className="mt-1 text-sm text-slate-400">
             Пока нет выводов из реальных интервью
           </p>
         ) : (
@@ -235,7 +235,7 @@ export function ResearchView({
             <div key={i} className="my-2.5 border-l-2 border-indigo-300 pl-3">
               <p className="text-slate-800">{insight.text}</p>
               {insight.quote && (
-                <blockquote className="my-1 text-xs italic text-slate-600">
+                <blockquote className="my-1 text-sm italic text-slate-600">
                   «{insight.quote}»
                 </blockquote>
               )}
@@ -243,7 +243,7 @@ export function ResearchView({
                 Источник №{insight.source_id}: {insight.source}
               </small>
               {insight.canvas_change && (
-                <p className="mt-1 text-xs text-indigo-700">{insight.canvas_change}</p>
+                <p className="mt-1 text-sm text-indigo-700">{insight.canvas_change}</p>
               )}
             </div>
           ))

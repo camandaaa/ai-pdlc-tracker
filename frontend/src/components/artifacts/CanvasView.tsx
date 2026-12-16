@@ -53,7 +53,7 @@ export function CanvasView({ artifact, busy = false, onUpdate }: Props) {
       <div className="space-y-3">
         {FIELDS.map((f) => (
           <label key={f.key} className="block">
-            <span className="text-xs font-medium tracking-wide text-slate-600 uppercase">
+            <span className="text-sm font-semibold tracking-wide text-slate-600 uppercase">
               {f.title}
             </span>
             <textarea
@@ -71,7 +71,7 @@ export function CanvasView({ artifact, busy = false, onUpdate }: Props) {
             type="button"
             disabled={busy}
             onClick={() => void save()}
-            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+            className="rounded-lg bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
           >
             Сохранить
           </button>
@@ -79,7 +79,7 @@ export function CanvasView({ artifact, busy = false, onUpdate }: Props) {
             type="button"
             disabled={busy}
             onClick={() => setEditing(false)}
-            className="rounded-lg border border-slate-300 px-3 py-1.5 text-xs text-slate-600 hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
           >
             Отмена
           </button>
@@ -92,7 +92,7 @@ export function CanvasView({ artifact, busy = false, onUpdate }: Props) {
 
   return (
     <div className="space-y-3">
-      <div className="flex items-center justify-between text-xs text-slate-500">
+      <div className="flex items-center justify-between text-sm text-slate-500">
         <span>
           Заполнено {filled} из {FIELDS.length}
         </span>
@@ -116,13 +116,13 @@ export function CanvasView({ artifact, busy = false, onUpdate }: Props) {
               key={f.key}
               className="rounded-lg border border-slate-200 bg-slate-50/60 p-3"
             >
-              <h4 className="text-xs font-semibold tracking-wide text-slate-500 uppercase">
+              <h4 className="text-sm font-semibold tracking-wide text-slate-500 uppercase">
                 {f.title}
               </h4>
               {val ? (
                 <p className="mt-1 text-sm whitespace-pre-wrap text-slate-800">{val}</p>
               ) : (
-                <p className="mt-1 text-xs text-slate-400">{f.hint}</p>
+                <p className="mt-1 text-sm text-slate-400">{f.hint}</p>
               )}
             </section>
           )

@@ -225,7 +225,7 @@ export function ProjectChanges({
             key={change.id}
             className="rounded-lg border border-slate-300 p-4"
           >
-            <p className="text-xs text-slate-500">
+            <p className="text-sm text-slate-500">
               Пакет №{change.id} ·{' '}
               {
                 {
@@ -319,7 +319,7 @@ export function ProjectChanges({
               ))}
             </div>
             {change.status === 'pending' && (
-              <p className="mt-2 text-xs text-slate-500">
+              <p className="mt-2 text-sm text-slate-500">
                 Если часть правок не подходит, отклоните пакет и уточните
                 запрос. Связанные изменения принимаются вместе.
               </p>

@@ -64,7 +64,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
 
   return (
     <div className="space-y-4 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-500">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-500">
         <span>
           Активных: {activeItems.length} · Готово: {doneCount} · ИИ-агент: {agentCount}
         </span>
@@ -99,7 +99,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
               value={newPriority}
               onChange={(e) => setNewPriority(e.target.value as BacklogItem['priority'])}
               disabled={busy}
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
             >
               <option value="must">Must</option>
               <option value="should">Should</option>
@@ -111,7 +111,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
               value={newExecutor}
               onChange={(e) => setNewExecutor(e.target.value as BacklogItem['executor'])}
               disabled={busy}
-              className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
             >
               <option value="human">Человек</option>
               <option value="agent">ИИ-агент</option>
@@ -122,12 +122,12 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
             onChange={(e) => setNewReason(e.target.value)}
             disabled={busy}
             placeholder="Почему такой приоритет? (необязательно)"
-            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-xs"
+            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
           />
           <button
             type="submit"
             disabled={busy || !newTitle.trim()}
-            className="rounded bg-indigo-600 px-3 py-1.5 text-xs font-medium text-white disabled:opacity-40"
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white disabled:opacity-40"
           >
             Добавить в бэклог
           </button>
@@ -153,12 +153,12 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
               >
                 <div className="flex items-start justify-between gap-2">
                   <p className="font-medium text-slate-800">{item.title}</p>
-                  <span className="shrink-0 font-mono text-[11px] text-slate-400">
+                  <span className="shrink-0 font-mono text-xs text-slate-400">
                     {item.id}
                   </span>
                 </div>
 
-                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-xs">
+                <div className="mt-2 flex flex-wrap items-center gap-1.5 text-sm">
                   <span className={`rounded px-1.5 py-0.5 font-medium ${pMeta.style}`}>
                     {pMeta.label}
                   </span>
@@ -184,20 +184,20 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                 </div>
 
                 {item.priority_reason && (
-                  <p className="mt-2 text-xs text-slate-600">
+                  <p className="mt-2 text-sm text-slate-600">
                     <span className="text-slate-400">Приоритет: </span>
                     {item.priority_reason}
                   </p>
                 )}
                 {item.executor_reason && (
-                  <p className="mt-1 text-xs text-slate-600">
+                  <p className="mt-1 text-sm text-slate-600">
                     <span className="text-slate-400">Исполнитель: </span>
                     {item.executor_reason}
                   </p>
                 )}
 
                 {onUpdate ? (
-                  <div className="mt-2.5 grid grid-cols-2 gap-1.5 border-t border-slate-100 pt-2 text-xs">
+                  <div className="mt-2.5 grid grid-cols-[repeat(auto-fit,minmax(min(100%,150px),1fr))] gap-1.5 border-t border-slate-100 pt-2 text-sm">
                     <select
                       aria-label={`Статус задачи ${item.title}`}
                       value={item.status}
@@ -207,7 +207,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                           status: e.target.value as BacklogItem['status'],
                         })
                       }
-                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1"
+                      className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5"
                     >
                       {Object.entries(STATUS_LABELS).map(([k, label]) => (
                         <option key={k} value={k}>
@@ -224,7 +224,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                           priority: e.target.value as BacklogItem['priority'],
                         })
                       }
-                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1"
+                      className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5"
                     >
                       <option value="must">Must</option>
                       <option value="should">Should</option>
@@ -240,7 +240,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                           executor: e.target.value as BacklogItem['executor'],
                         })
                       }
-                      className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1"
+                      className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5"
                     >
                       <option value="human">Человек</option>
                       <option value="agent">ИИ-агент</option>
@@ -253,7 +253,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                         onChange={(e) =>
                           void patchItem(item.id, { assignee: e.target.value })
                         }
-                        className="rounded border border-slate-200 bg-slate-50 px-1.5 py-1"
+                        className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5"
                       >
                         <option value="">Без ответственного</option>
                         {members.map((m) => (
@@ -270,7 +270,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                     )}
                   </div>
                 ) : (
-                  <p className="mt-2 text-xs text-slate-500">
+                  <p className="mt-2 text-sm text-slate-500">
                     {STATUS_LABELS[item.status]}
                     {item.assignee ? ` · ${item.assignee}` : ''}
                   </p>

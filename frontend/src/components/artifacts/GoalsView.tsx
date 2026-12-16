@@ -38,12 +38,12 @@ export function GoalsView({
 
   return (
     <div>
-      <p className="mb-3 text-xs text-slate-500">
+      <p className="mb-3 text-sm text-slate-500">
         Оценка ИИ. Зелёная отметка означает обоснованность формулировки, а не
         достижение цели.
       </p>
       {hasUnassessed && onQuickPrompt && (
-        <div className="mb-3 rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-xs text-indigo-900">
+        <div className="mb-3 rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-sm text-indigo-900">
           <p>Часть целей ещё не прошла независимую проверку SMARTER.</p>
           <button
             type="button"
@@ -53,7 +53,7 @@ export function GoalsView({
                 'Проверь текущие цели проекта по всем 7 критериям SMARTER с основаниями.',
               )
             }
-            className="mt-2 rounded bg-indigo-600 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+            className="mt-2 rounded bg-indigo-600 px-2.5 py-1.5 font-medium text-white disabled:opacity-40"
           >
             Проверить цели по SMARTER
           </button>
@@ -70,7 +70,7 @@ export function GoalsView({
           ).length
           return (
             <li key={i} className="rounded-lg border border-slate-200 p-3">
-              <p className="text-sm">{goal.text}</p>
+              <p className="text-base">{goal.text}</p>
               <div className="mt-2 flex items-center gap-1">
                 {CRITERIA.map((c) => {
                   const check = goal.assessment?.[c.key]
@@ -80,7 +80,7 @@ export function GoalsView({
                     <span
                       key={c.key}
                       title={`${c.title}: ${ok ? 'есть основание' : 'нужна проверка'}`}
-                      className={`flex h-6 w-6 items-center justify-center rounded text-xs font-semibold ${
+                      className={`flex h-6 w-6 items-center justify-center rounded text-sm font-semibold ${
                         ok
                           ? 'bg-emerald-100 text-emerald-800'
                           : 'bg-slate-100 text-slate-400 line-through'
@@ -90,16 +90,16 @@ export function GoalsView({
                     </span>
                   )
                 })}
-                <span className="ml-auto text-xs text-slate-500">
+                <span className="ml-auto text-sm text-slate-500">
                   {passed}/7
                 </span>
               </div>
               {!assessed && (
-                <p className="mt-1.5 text-[11px] text-slate-500">
+                <p className="mt-1.5 text-xs text-slate-500">
                   Ожидает проверки SMARTER в чате
                 </p>
               )}
-              <details className="mt-2 text-xs">
+              <details className="mt-2 text-sm">
                 <summary className="cursor-pointer">
                   Основания по критериям
                 </summary>
@@ -126,7 +126,7 @@ export function GoalsView({
                 })}
               </details>
               {goal.comment && (
-                <p className="mt-2 text-xs text-amber-700">{goal.comment}</p>
+                <p className="mt-2 text-sm text-amber-700">{goal.comment}</p>
               )}
             </li>
           )
