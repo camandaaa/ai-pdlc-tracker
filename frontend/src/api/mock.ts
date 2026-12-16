@@ -1,5 +1,5 @@
 // Моки для работы без бэкенда: VITE_USE_MOCKS=true в frontend/.env
-import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, Stage, ResearchSource, ChangeSet } from './types'
+import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, ProjectSummary, Stage, ResearchSource, ChangeSet } from './types'
 
 const STAGES: Omit<Stage, 'status'>[] = [
   { key: 'ikr', title: 'ИКР', substeps: [] },
@@ -48,6 +48,96 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
       },
     ],
   },
+  canvas: {
+    audience: 'Первокурсники ИРИТ-РТФ с парами в корпусе А',
+    problem: 'По номеру аудитории трудно найти корпус и этаж в перерыв',
+    alternatives: 'Спрашивают вахтёра или ищут карту в чате потока',
+    value: 'Сразу из расписания понятно, куда идти, без отдельного поиска',
+    solution: 'Подсказка корпуса, этажа и короткого ориентира рядом с парой',
+    metrics: '8 из 10 участников находят кабинет быстрее 2 минут на пилоте',
+    risks: 'Гипотеза: проблема чаще всего возникает в первую неделю семестра',
+  },
+  research: {
+    hypotheses: [
+      { text: 'Первокурсники тратят более 5 минут на поиск аудиторий корпуса А', status: 'open' },
+    ],
+    respondents: '6 первокурсников ИРИТ-РТФ с парами в корпусе А',
+    persona: {
+      name: 'Алексей, 1 курс ИРИТ-РТФ',
+      description: 'Вторая неделя учёбы, смотрит расписание на телефоне на ходу, часто путает переходы между этажами.',
+    },
+    questions: [
+      { text: 'Вспомните последний раз, когда искали незнакомую аудиторию. Что произошло?', issue: null },
+    ],
+    insights: [],
+  },
+  usm: {
+    mvp_release: 1,
+    activities: [
+      {
+        id: 'a1',
+        title: 'Поиск аудитории перед парой',
+        steps: [
+          {
+            id: 's1',
+            title: 'Открывает расписание',
+            stories: [
+              { id: 'st1', title: 'Видит ближайшую пару на сегодня', release: 1 },
+              { id: 'st2', title: 'Фильтрует расписание по другой дате', release: 2 },
+            ],
+          },
+          {
+            id: 's2',
+            title: 'Уточняет корпус и этаж',
+            stories: [
+              { id: 'st3', title: 'Видит корпус и этаж рядом с номером кабинета', release: 1 },
+              { id: 'st4', title: 'Различает одноимённые аудитории в разных корпусах', release: 2 },
+            ],
+          },
+          {
+            id: 's3',
+            title: 'Доходит до кабинета',
+            stories: [
+              { id: 'st5', title: 'Читает короткий ориентир от главного входа', release: 1 },
+              { id: 'st6', title: 'Выбирает альтернативный вход без очереди', release: 2 },
+            ],
+          },
+        ],
+      },
+    ],
+  },
+  backlog: {
+    items: [
+      {
+        id: 'b1',
+        title: 'Показать корпус и этаж рядом с аудиторией в расписании',
+        story_id: 'st3',
+        priority: 'must',
+        priority_reason: 'Ключевой шаг MVP-среза',
+        estimate: 4,
+        assignee: '',
+        executor: 'agent',
+        executor_reason: 'Изолированный UI-компонент с понятными тестами',
+        status: 'doing',
+      },
+      {
+        id: 'b2',
+        title: 'Провести тест сценария поиска с 3 первокурсниками',
+        story_id: 'st5',
+        priority: 'must',
+        priority_reason: 'Проверка цели спринта на реальных пользователях',
+        estimate: 3,
+        assignee: '',
+        executor: 'human',
+        executor_reason: 'Живое тестирование с людьми требует участия команды',
+        status: 'todo',
+      },
+    ],
+  },
+  sprint: {
+    goal: 'К пятнице показать сквозной поиск одной аудитории с подсказкой корпуса и этажа и проверить сценарий с 3 первокурсниками.',
+    item_ids: ['b1', 'b2'],
+  },
 }
 
 const projects = new Map<number, Project & { furthest: number }>()
@@ -87,6 +177,18 @@ export const mockApi = {
   getChanges: (): Promise<ChangeSet[]> => notAvailable(),
   proposeChanges: (): Promise<ChangeSet> => notAvailable(),
   changeAction: (): Promise<ChangeSet> => notAvailable(),
+  listProjects: (): Promise<ProjectSummary[]> =>
+    delay(
+      Array.from(projects.values())
+        .reverse()
+        .map((p) => ({
+          id: p.id,
+          name: p.name,
+          stage: p.stage,
+          substep: p.substep,
+          members_count: p.members.length,
+        })),
+    ),
   createProject: (data: ProjectCreate) => {
     const id = nextId++
     projects.set(id, {
@@ -103,6 +205,13 @@ export const mockApi = {
   },
 
   getProject: (id: number) => delay(snapshot(id)),
+
+  updateMembers: (id: number, members: { name: string; role: string }[]) => {
+    const p = projects.get(id)
+    if (!p) return Promise.reject(new Error('Проект не найден'))
+    p.members = members.map((m) => ({ id: nextId++, ...m }))
+    return delay(snapshot(id))
+  },
 
   chat: (id: number, data: ChatRequest) => {
     const p = projects.get(id)!
@@ -144,8 +253,8 @@ export const mockApi = {
     return delay(snapshot(id))
   },
 
-  gotoStage: (id: number, stage: string) => {
-    moveTo(id, indexOf(stage))
+  gotoStage: (id: number, stage: string, substep?: string | null) => {
+    moveTo(id, indexOf(stage), substep)
     return delay(snapshot(id))
   },
 }

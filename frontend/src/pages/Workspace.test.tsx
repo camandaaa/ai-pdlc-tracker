@@ -160,4 +160,28 @@ describe('Workspace request isolation', () => {
       ).value,
     ).toBe('Помоги')
   })
+
+  it('resizes chat and side panel via drag, keyboard, and double-click reset', async () => {
+    mount()
+    const sep = await screen.findByRole('separator', {
+      name: 'Изменить ширину чата и панели задач',
+    })
+    expect(sep.getAttribute('aria-valuenow')).toBe('420')
+
+    // Drag left by 100px -> right panel grows from 420 to 520
+    fireEvent.mouseDown(sep, { clientX: 600 })
+    fireEvent.mouseMove(window, { clientX: 500 })
+    fireEvent.mouseUp(window)
+    expect(sep.getAttribute('aria-valuenow')).toBe('520')
+    expect(localStorage.getItem('sidePanelWidth')).toBe('520')
+
+    // Keyboard ArrowRight shrinks right panel by 24px -> 496
+    fireEvent.keyDown(sep, { key: 'ArrowRight' })
+    expect(sep.getAttribute('aria-valuenow')).toBe('496')
+
+    // Double-click resets back to default 420
+    fireEvent.doubleClick(sep)
+    expect(sep.getAttribute('aria-valuenow')).toBe('420')
+    expect(localStorage.getItem('sidePanelWidth')).toBe('420')
+  })
 })

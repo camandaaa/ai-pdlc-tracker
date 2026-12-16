@@ -5,6 +5,15 @@ from app.agents.base import BaseAgent, ProjectContext, load_knowledge
 from app.schemas import CriterionAssessment, GoalCriteria
 
 CRITERIA = list(GoalCriteria.model_fields)
+CRITERIA_LABELS = {
+    "specific": "S (Specific)",
+    "measurable": "M (Measurable)",
+    "achievable": "A (Achievable)",
+    "relevant": "R (Relevant)",
+    "time_bound": "T (Time-bound)",
+    "evaluated": "E (Evaluated)",
+    "reviewed": "R (Reviewed)",
+}
 MIN_GOALS = 2
 
 
@@ -31,8 +40,29 @@ class GoalsAgent(BaseAgent):
             return result
         result.artifact = self.assess(result.artifact, ctx, message)
         result.ready_for_next = self.meets_criteria(result.artifact)
-        result.reply += "\n\nОценка SMARTER и её основания показаны в карточке целей. Это оценка ИИ, а не подтверждение достижения цели."
+        result.reply += self.assessment_summary(result.artifact, result.ready_for_next)
         return result
+
+    def assessment_summary(self, artifact: dict, ready: bool) -> str:
+        goals = artifact.get("goals") or []
+        lines = ["\n\n**Итог независимой проверки SMARTER:**"]
+        for i, goal in enumerate(goals, start=1):
+            gaps = [
+                CRITERIA_LABELS[key]
+                for key in CRITERIA
+                if goal.get("assessment", {}).get(key, {}).get("status") != "pass"
+                or not goal.get("assessment", {}).get(key, {}).get("evidence", "").strip()
+            ]
+            if gaps:
+                lines.append(f"- Цель {i}: требуют доработки/данных — {', '.join(gaps)}.")
+            else:
+                lines.append(f"- Цель {i}: все 7 критериев подтверждены основаниями.")
+        if len(goals) < MIN_GOALS:
+            lines.append(f"- Для перехода дальше нужно минимум {MIN_GOALS} проработанные цели (сейчас: {len(goals)}).")
+        elif ready:
+            lines.append("- Все цели прошли проверку — можно переходить к следующему этапу.")
+        lines.append("\nОценка SMARTER и её основания показаны в карточке целей. Это оценка ИИ, а не подтверждение достижения цели.")
+        return "\n".join(lines)
 
     def assess(self, artifact: dict, ctx: ProjectContext, message: str = "") -> dict:
         # Do not let the reviewer see or simply copy the generator's boolean scores.

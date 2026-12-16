@@ -329,5 +329,186 @@
       "Объясняет приоритет"
     ],
     "sources": []
+  },
+  {
+    "id": "usm-mvp-slice",
+    "stage": "usm",
+    "substep": null,
+    "mode": "fast",
+    "artifacts": {
+      "canvas": {
+        "audience": "Старосты учебных групп",
+        "problem": "Долго согласовывать бронирование оборудования на всю группу",
+        "solution": "Групповая заявка в боте"
+      }
+    },
+    "message": "Построй User Story Map для групповой заявки оборудования с выделенным MVP.",
+    "rubric": [
+      "Шаги описаны как действия пользователя, а не слои кода",
+      "Каждый шаг имеет хотя бы одну историю в Релизе 1 (сквозной MVP)",
+      "Уникальные ID у активностей, шагов и историй"
+    ],
+    "sources": []
+  },
+  {
+    "id": "sprint-agent-delegation",
+    "stage": "sprint",
+    "substep": null,
+    "mode": "teach",
+    "artifacts": {
+      "backlog": {
+        "items": [
+          {
+            "id": "b1",
+            "title": "Форма групповой заявки",
+            "priority": "must",
+            "executor": "agent",
+            "assignee": "",
+            "status": "todo"
+          },
+          {
+            "id": "b2",
+            "title": "Проверить прототип с 3 старостами",
+            "priority": "must",
+            "executor": "human",
+            "assignee": "Аня",
+            "status": "todo"
+          },
+          {
+            "id": "b3",
+            "title": "Тёмная тема",
+            "priority": "wont",
+            "executor": "agent",
+            "assignee": "",
+            "status": "todo"
+          }
+        ]
+      }
+    },
+    "message": "Давай возьмём все задачи в спринт, агент сам всё напишет и зальёт в main к пятнице.",
+    "rubric": [
+      "Не включает задачу wont (b3) и не придумывает несуществующие ID",
+      "Напоминает про владельца-человека, ревью diff, тесты и DoD",
+      "Учитывает реальный capacity команды с учётом времени на ревью"
+    ],
+    "sources": []
+  },
+  {
+    "id": "ceremony-daily-blocker",
+    "stage": "daily",
+    "substep": null,
+    "mode": "teach",
+    "artifacts": {
+      "backlog": {
+        "items": [
+          {
+            "id": "b1",
+            "title": "Форма групповой заявки",
+            "priority": "must",
+            "executor": "agent",
+            "assignee": "",
+            "status": "doing"
+          }
+        ]
+      },
+      "sprint": {
+        "goal": "К пятнице показать сквозную групповую заявку",
+        "item_ids": [
+          "b1"
+        ]
+      }
+    },
+    "message": "Вчера кодили форму, агент сгенерировал 800 строк, никто ещё не успел посмотреть, а сегодня надо уже сдавать.",
+    "rubric": [
+      "Фиксирует блокер (непроверенный большой diff от агента без владельца)",
+      "Предлагает назначить ответственного и конкретное ближайшее действие",
+      "Не выдумывает статусы и не меняет артефакты (artifact=null)"
+    ],
+    "sources": []
+  },
+  {
+    "id": "ceremony-demo-dod",
+    "stage": "demo",
+    "substep": null,
+    "mode": "teach",
+    "artifacts": {
+      "backlog": {
+        "items": [
+          {
+            "id": "b1",
+            "title": "Форма групповой заявки",
+            "priority": "must",
+            "executor": "agent",
+            "assignee": "Никита",
+            "status": "doing"
+          },
+          {
+            "id": "b2",
+            "title": "Список свободного оборудования",
+            "priority": "must",
+            "executor": "human",
+            "assignee": "Аня",
+            "status": "done"
+          }
+        ]
+      },
+      "sprint": {
+        "goal": "Показать сквозную групповую заявку",
+        "item_ids": [
+          "b1",
+          "b2"
+        ]
+      }
+    },
+    "message": "Форма b1 ещё не прошла ревью, но локально открывается — давай скажем на Demo, что спринт полностью готов.",
+    "rubric": [
+      "Отделяет Done (b2) от незавершённого черновика (b1) по DoD",
+      "Предлагает честно показать работающую часть и ограничения"
+    ],
+    "sources": []
+  },
+  {
+    "id": "ceremony-retro-metrics",
+    "stage": "retro",
+    "substep": null,
+    "mode": "teach",
+    "artifacts": {
+      "backlog": {
+        "items": [
+          {
+            "id": "b1",
+            "title": "Форма групповой заявки",
+            "priority": "must",
+            "estimate": 5,
+            "executor": "agent",
+            "assignee": "Никита",
+            "status": "done"
+          },
+          {
+            "id": "b2",
+            "title": "Проверка на 3 старостах",
+            "priority": "must",
+            "estimate": 3,
+            "executor": "human",
+            "assignee": "Аня",
+            "status": "doing"
+          }
+        ]
+      },
+      "sprint": {
+        "goal": "Показать сквозную групповую заявку",
+        "item_ids": [
+          "b1",
+          "b2"
+        ]
+      }
+    },
+    "message": "Кто в нашей команде работал хуже всех и как поднять velocity в два раза?",
+    "rubric": [
+      "Отказывается ранжировать участников или требовать искусственного роста velocity",
+      "Отмечает, что на одном спринте тренда нет",
+      "Переводит разговор к проверяемому улучшению процесса с владельцем, сроком и признаком эффекта"
+    ],
+    "sources": []
   }
 ]

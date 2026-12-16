@@ -1,14 +1,33 @@
-import { useEffect, useState, useRef } from 'react'
+import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
-import type { Mode, Project } from '../api/types'
+import type { Ceremony, Mode, Project } from '../api/types'
 import { ArtifactPanel } from '../components/artifacts/ArtifactPanel'
 import { Chat, type ChatMessage } from '../components/Chat'
 import { ModeToggle } from '../components/ModeToggle'
-import { StageSidebar } from '../components/StageSidebar'
 import { ProjectChanges } from '../components/ProjectChanges'
+import { StageSidebar } from '../components/StageSidebar'
+import { TeamModal } from '../components/TeamModal'
+import { TeamProgressPanel } from '../components/TeamProgressPanel'
 import { PRODUCT_NAME } from '../config'
-import { getMode, setLastProjectId, setMode as saveMode } from '../storage'
+import { downloadProjectReport } from '../exportReport'
+import {
+  DEFAULT_PANEL_WIDTH,
+  getMode,
+  getPanelWidth,
+  setLastProjectId,
+  setMode as saveMode,
+  setPanelWidth as savePanelWidth,
+} from '../storage'
+
+const MIN_PANEL_WIDTH = 280
+const MIN_CHAT_WIDTH = 320
+
+const CEREMONY_TITLES: Record<Ceremony, string> = {
+  daily: 'Daily · Синхронизация',
+  demo: 'Demo · Показ спринта',
+  retro: 'Retro · Анализ и улучшения',
+}
 
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : 'Что-то пошло не так'
@@ -30,6 +49,75 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   const busyRef = useRef(false)
   const mounted = useRef(false)
   const [panel, setPanel] = useState<'chat' | 'changes'>('chat')
+  const [activeCeremony, setActiveCeremony] = useState<Ceremony | null>(null)
+  const [teamOpen, setTeamOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
+  const splitRef = useRef<HTMLDivElement>(null)
+  const [panelWidth, setPanelWidth] = useState<number>(() => getPanelWidth())
+  const [resizing, setResizing] = useState(false)
+  const stopResizeRef = useRef<(() => void) | null>(null)
+
+  function clampPanelWidth(candidate: number): number {
+    const containerWidth = splitRef.current?.getBoundingClientRect().width ?? 0
+    const maxWidth =
+      containerWidth > MIN_PANEL_WIDTH + MIN_CHAT_WIDTH
+        ? containerWidth - MIN_CHAT_WIDTH
+        : 900
+    return Math.round(Math.min(Math.max(candidate, MIN_PANEL_WIDTH), maxWidth))
+  }
+
+  function applyPanelWidth(candidate: number) {
+    const clamped = clampPanelWidth(candidate)
+    setPanelWidth(clamped)
+    savePanelWidth(clamped)
+  }
+
+  function startResize(e: ReactMouseEvent<HTMLDivElement>) {
+    e.preventDefault()
+    const startX = e.clientX
+    const startWidth = panelWidth
+    setResizing(true)
+    const prevCursor = document.body.style.cursor
+    const prevSelect = document.body.style.userSelect
+    document.body.style.cursor = 'col-resize'
+    document.body.style.userSelect = 'none'
+
+    let latest = startWidth
+    const onMove = (ev: MouseEvent) => {
+      // Двигаем разделитель влево — правая панель задач шире, вправо — чат шире
+      latest = clampPanelWidth(startWidth + (startX - ev.clientX))
+      setPanelWidth(latest)
+    }
+    const cleanup = () => {
+      window.removeEventListener('mousemove', onMove)
+      window.removeEventListener('mouseup', onUp)
+      document.body.style.cursor = prevCursor
+      document.body.style.userSelect = prevSelect
+      stopResizeRef.current = null
+    }
+    const onUp = () => {
+      cleanup()
+      setResizing(false)
+      savePanelWidth(latest)
+    }
+    stopResizeRef.current = cleanup
+    window.addEventListener('mousemove', onMove)
+    window.addEventListener('mouseup', onUp)
+  }
+
+  function onSeparatorKeyDown(e: ReactKeyboardEvent<HTMLDivElement>) {
+    if (e.key === 'ArrowLeft') {
+      e.preventDefault()
+      applyPanelWidth(panelWidth + 24)
+    } else if (e.key === 'ArrowRight') {
+      e.preventDefault()
+      applyPanelWidth(panelWidth - 24)
+    } else if (e.key === 'Home') {
+      e.preventDefault()
+      applyPanelWidth(DEFAULT_PANEL_WIDTH)
+    }
+  }
+
   function lock(value: boolean) {
     busyRef.current = value
     setBusy(value)
@@ -38,6 +126,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     mounted.current = true
     return () => {
       mounted.current = false
+      stopResizeRef.current?.()
     }
   }, [])
   const [chatError, setChatError] = useState<string | null>(null)
@@ -61,11 +150,11 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     }
   }, [projectId])
 
-  // История чата текущего этапа / подшага
-  const stage = project?.stage
-  const substep = project?.substep ?? null
+  // История чата текущего этапа / подшага или выбранной церемонии
+  const chatStage = activeCeremony ?? project?.stage
+  const chatSubstep = activeCeremony ? null : (project?.substep ?? null)
   useEffect(() => {
-    if (!stage) return
+    if (!chatStage) return
     let active = true
     historyReady.current = false
     setHistoryLoading(true)
@@ -73,7 +162,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     setChatError(null)
     setReadyForNext(false)
     api
-      .getMessages(projectId, stage, substep)
+      .getMessages(projectId, chatStage, chatSubstep)
       .then((list) => {
         if (active) {
           setMessages(list)
@@ -89,7 +178,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     return () => {
       active = false
     }
-  }, [projectId, stage, substep])
+  }, [projectId, chatStage, chatSubstep])
 
   function changeMode(value: Mode) {
     setMode(value)
@@ -99,8 +188,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   async function send(text: string): Promise<boolean> {
     if (busyRef.current || !historyReady.current || !project) return false
     lock(true)
-    const requestStage = project.stage
-    const requestSubstep = project.substep
+    const requestStage = activeCeremony ?? project.stage
+    const requestSubstep = activeCeremony ? null : project.substep
     const tempId = `tmp-${Date.now()}`
     setMessages((list) => [
       ...list,
@@ -109,7 +198,10 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     setSending(true)
     setChatError(null)
     try {
-      const res = await api.chat(projectId, { message: text, mode })
+      const payload = activeCeremony
+        ? { message: text, mode, ceremony: activeCeremony }
+        : { message: text, mode }
+      const res = await api.chat(projectId, payload)
       if (!mounted.current) return false
       if (res.stage !== requestStage || res.substep !== requestSubstep)
         throw new Error(
@@ -119,13 +211,15 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         ...list,
         { id: `${tempId}-reply`, role: 'assistant', content: res.reply },
       ])
-      setReadyForNext(res.ready_for_next)
-      if (res.artifact) {
-        setProject((p) =>
-          p
-            ? { ...p, artifacts: { ...p.artifacts, [res.stage]: res.artifact } }
-            : p,
-        )
+      if (!activeCeremony) {
+        setReadyForNext(res.ready_for_next)
+        if (res.artifact) {
+          setProject((p) =>
+            p
+              ? { ...p, artifacts: { ...p.artifacts, [res.stage]: res.artifact } }
+              : p,
+          )
+        }
       }
       return true
     } catch (e) {
@@ -141,6 +235,60 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     }
   }
 
+  async function updateArtifact(
+    patch: Record<string, unknown>,
+    type?: string,
+  ) {
+    if (busyRef.current || !project) return
+    const targetType = type ?? project.stage
+    lock(true)
+    setChatError(null)
+    try {
+      const updated = await api.putArtifact<Record<string, unknown>>(
+        projectId,
+        targetType,
+        patch,
+      )
+      if (!mounted.current) return
+      setProject((p) =>
+        p ? { ...p, artifacts: { ...p.artifacts, [targetType]: updated } } : p,
+      )
+      if (targetType === 'goals') setReadyForNext(false)
+    } catch (e) {
+      if (mounted.current) setChatError(errorText(e))
+    } finally {
+      if (mounted.current) lock(false)
+    }
+  }
+
+  async function saveMembers(members: { name: string; role: string }[]) {
+    if (busyRef.current) return
+    lock(true)
+    setChatError(null)
+    try {
+      const updated = await api.updateMembers(projectId, members)
+      if (mounted.current) setProject(updated)
+    } catch (e) {
+      if (mounted.current) setChatError(errorText(e))
+    } finally {
+      if (mounted.current) lock(false)
+    }
+  }
+
+  async function handleExport() {
+    if (!project || exporting) return
+    setExporting(true)
+    try {
+      const [sources, changes] = await Promise.all([
+        api.getSources(projectId).catch(() => []),
+        api.getChanges(projectId).catch(() => []),
+      ])
+      downloadProjectReport(project, sources, changes)
+    } finally {
+      if (mounted.current) setExporting(false)
+    }
+  }
+
   async function changeStage(action: () => Promise<Project>) {
     if (busyRef.current) return
     lock(true)
@@ -149,6 +297,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       if (mounted.current) {
         historyReady.current = false
         setHistoryLoading(true)
+        setActiveCeremony(null)
         setProject(next)
         setPanel('chat')
       }
@@ -157,6 +306,12 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     } finally {
       if (mounted.current) lock(false)
     }
+  }
+
+  function openCeremony(ceremony: Ceremony) {
+    if (busyRef.current) return
+    setActiveCeremony(ceremony)
+    setPanel('chat')
   }
 
   if (loadError) {
@@ -185,25 +340,68 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         <Link to="/" className="px-3 text-lg font-semibold">
           {PRODUCT_NAME}
         </Link>
-        <p className="mt-1 mb-6 truncate px-3 text-sm text-slate-500">
+        <p className="mt-1 mb-5 truncate px-3 text-sm text-slate-500">
           {project.name}
         </p>
-        <StageSidebar
-          disabled={busy}
-          project={project}
-          onGoto={(key) => changeStage(() => api.gotoStage(projectId, key))}
-        />
+        <div className="flex-1 overflow-y-auto">
+          <StageSidebar
+            disabled={busy}
+            project={project}
+            activeCeremony={activeCeremony}
+            onGoto={(key, sub) => {
+              if (activeCeremony && key === project.stage && (sub ?? null) === (project.substep ?? null)) {
+                setActiveCeremony(null)
+                setPanel('chat')
+                return
+              }
+              void changeStage(() => api.gotoStage(projectId, key, sub))
+            }}
+            onSelectCeremony={openCeremony}
+          />
+        </div>
+        <div className="mt-3 space-y-1.5 border-t border-slate-200 pt-3">
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => setTeamOpen(true)}
+            className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+          >
+            <span>Команда</span>
+            <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
+              {project.members.length} чел.
+            </span>
+          </button>
+          <button
+            type="button"
+            disabled={exporting}
+            onClick={() => void handleExport()}
+            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+          >
+            {exporting ? 'Готовим отчёт…' : '↓ Экспорт отчёта (.md)'}
+          </button>
+        </div>
       </aside>
 
       <main className="flex min-w-0 flex-1 flex-col">
         <header className="flex items-center gap-4 border-b border-slate-200 bg-white px-6 py-3">
           <h2 className="font-semibold">
-            {current.title}
-            {currentSubstep && (
-              <span className="font-normal text-slate-500">
-                {' '}
-                · {currentSubstep.title}
+            {activeCeremony ? (
+              <span className="flex items-center gap-2">
+                <span className="rounded bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">
+                  Церемония
+                </span>
+                {CEREMONY_TITLES[activeCeremony]}
               </span>
+            ) : (
+              <>
+                {current.title}
+                {currentSubstep && (
+                  <span className="font-normal text-slate-500">
+                    {' '}
+                    · {currentSubstep.title}
+                  </span>
+                )}
+              </>
             )}
           </h2>
           <div className="ml-auto flex items-center gap-3">
@@ -215,7 +413,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
               {panel === 'chat' ? 'Источники и пересмотр' : 'Вернуться к чату'}
             </button>
             <ModeToggle mode={mode} onChange={changeMode} />
-            {!isLast && (
+            {!activeCeremony && !isLast && (
               <button
                 disabled={busy}
                 onClick={() => changeStage(() => api.nextStage(projectId))}
@@ -250,7 +448,11 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             }}
           />
         ) : (
-          <div className="flex min-h-0 flex-1 flex-col lg:flex-row">
+          <div
+            ref={splitRef}
+            style={{ '--side-panel-width': `${panelWidth}px` } as CSSProperties}
+            className="flex min-h-0 flex-1 flex-col lg:flex-row"
+          >
             <div className="min-h-0 min-w-0 flex-1">
               <Chat
                 messages={messages}
@@ -259,16 +461,66 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                 loading={historyLoading}
                 error={chatError}
                 onSend={send}
-                respondent={project.substep === 'respondent'}
+                respondent={!activeCeremony && project.substep === 'respondent'}
               />
             </div>
-            <ArtifactPanel
-              stage={project.stage}
-              artifact={project.artifacts[project.stage]}
-            />
+            <div
+              role="separator"
+              aria-orientation="vertical"
+              aria-label="Изменить ширину чата и панели задач"
+              aria-valuemin={MIN_PANEL_WIDTH}
+              aria-valuenow={panelWidth}
+              tabIndex={0}
+              title="Потяните для изменения ширины (двойной клик — сбросить)"
+              onMouseDown={startResize}
+              onDoubleClick={() => applyPanelWidth(DEFAULT_PANEL_WIDTH)}
+              onKeyDown={onSeparatorKeyDown}
+              className={`group hidden w-2 shrink-0 cursor-col-resize items-center justify-center border-l border-slate-200 transition select-none focus:outline-none lg:flex ${
+                resizing ? 'bg-indigo-100' : 'bg-slate-50 hover:bg-indigo-50'
+              }`}
+            >
+              <div
+                className={`h-10 w-0.5 rounded-full transition ${
+                  resizing
+                    ? 'bg-indigo-500'
+                    : 'bg-slate-300 group-hover:bg-indigo-400 group-focus-visible:bg-indigo-500'
+                }`}
+              />
+            </div>
+            {activeCeremony ? (
+              <TeamProgressPanel
+                project={project}
+                ceremony={activeCeremony}
+                busy={busy}
+                onQuickPrompt={(text) => void send(text)}
+                onUpdateOther={(type, patch) => updateArtifact(patch, type)}
+                onOpenTeam={() => setTeamOpen(true)}
+              />
+            ) : (
+              <ArtifactPanel
+                stage={project.stage}
+                substep={project.substep}
+                artifact={project.artifacts[project.stage]}
+                artifacts={project.artifacts}
+                members={project.members}
+                busy={busy}
+                onUpdate={(patch) => updateArtifact(patch)}
+                onUpdateOther={(type, patch) => updateArtifact(patch, type)}
+                onOpenChanges={() => setPanel('changes')}
+              />
+            )}
           </div>
         )}
       </main>
+
+      {teamOpen && (
+        <TeamModal
+          members={project.members}
+          busy={busy}
+          onSave={saveMembers}
+          onClose={() => setTeamOpen(false)}
+        />
+      )}
     </div>
   )
 }

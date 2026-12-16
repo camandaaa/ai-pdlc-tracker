@@ -22,6 +22,14 @@ export interface Stage {
   substeps: Substep[]
 }
 
+export interface ProjectSummary {
+  id: number
+  name: string
+  stage: string
+  substep: string | null
+  members_count: number
+}
+
 export interface Project {
   id: number
   name: string
@@ -105,11 +113,72 @@ export interface ResearchSource {
   kind: 'real' | 'simulation'
 }
 
+export interface CanvasArtifact {
+  problem: string
+  audience: string
+  solution: string
+  value: string
+  alternatives: string
+  metrics: string
+  risks: string
+}
+
+export interface Persona {
+  name: string
+  description: string
+}
+
 export interface ResearchArtifact {
-  hypotheses?: { text: string; status: string }[]
+  hypotheses?: { text: string; status: 'open' | 'confirmed' | 'rejected' }[]
   respondents?: string
   questions?: { text: string; issue: string | null }[]
+  persona?: Persona
   insights?: { text: string; source: string; source_id?: number; quote?: string; canvas_change: string }[]
+}
+
+export interface Story {
+  id: string
+  title: string
+  release: number
+}
+
+export interface StoryStep {
+  id: string
+  title: string
+  stories: Story[]
+}
+
+export interface Activity {
+  id: string
+  title: string
+  steps: StoryStep[]
+}
+
+export interface UsmArtifact {
+  activities: Activity[]
+  mvp_release: number
+}
+
+export interface BacklogItem {
+  id: string
+  title: string
+  story_id?: string | null
+  priority: 'must' | 'should' | 'could' | 'wont'
+  priority_reason: string
+  estimate?: number | null
+  assignee: string
+  executor: 'human' | 'agent'
+  executor_reason: string
+  status: 'todo' | 'doing' | 'done'
+}
+
+export interface BacklogArtifact {
+  items: BacklogItem[]
+}
+
+export interface SprintArtifact {
+  goal: string
+  item_ids: string[]
 }
 
 export interface ChangeSet {

@@ -17,6 +17,15 @@ function write(key: string, value: string) {
   }
 }
 
+export const DEFAULT_PANEL_WIDTH = 420
+
+export const getPanelWidth = (): number => {
+  const raw = read('sidePanelWidth')
+  const parsed = raw ? Number(raw) : NaN
+  return Number.isFinite(parsed) && parsed >= 280 && parsed <= 1200 ? parsed : DEFAULT_PANEL_WIDTH
+}
+export const setPanelWidth = (width: number) => write('sidePanelWidth', String(Math.round(width)))
+
 export const getLastProjectId = () => read('lastProjectId')
 export const setLastProjectId = (id: number) => write('lastProjectId', String(id))
 
