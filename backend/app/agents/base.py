@@ -1,7 +1,7 @@
 import json
 import logging
 import re
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 from pydantic import ValidationError
 
@@ -43,6 +43,19 @@ def load_knowledge(name: str) -> str:
         log.warning("Нет файла с выжимкой: %s", path)
         return ""
     return path.read_text(encoding="utf-8").strip()
+
+
+SPRINT_CONTEXT = ("goals", "backlog", "sprint")
+RELEVANT = {
+    "ikr": ("ikr",),
+    "goals": ("ikr", "goals"),
+    "canvas": ("ikr", "goals", "canvas"),
+    "research": ("ikr", "goals", "canvas", "research"),
+    "usm": ("ikr", "goals", "canvas", "research", "usm"),
+    "backlog": ("goals", "usm", "backlog"),
+    "sprint": SPRINT_CONTEXT,
+    **{key: SPRINT_CONTEXT for key in CEREMONIES},
+}
 
 
 class BaseAgent:
@@ -98,7 +111,20 @@ class BaseAgent:
         parts.append(self.output_block(ctx))
         return "\n\n---\n\n".join(parts)
 
+    def relevant_context(self, ctx: ProjectContext) -> ProjectContext:
+        synthesis = self.stage == "research" and self.substep == "synthesis"
+        keys = ("canvas", "research") if synthesis else RELEVANT[self.stage]
+        artifacts = {k: ctx.artifacts[k] for k in keys if k in ctx.artifacts}
+        if self.stage == "usm" and "research" in artifacts:
+            artifacts["research"] = {k: v for k, v in artifacts["research"].items()
+                                     if k in {"persona", "hypotheses", "insights"}}
+        sources = ctx.sources if synthesis else [
+            {k: s.get(k) for k in ("id", "title", "kind")} for s in ctx.sources
+        ]
+        return replace(ctx, artifacts=artifacts, sources=sources)
+
     def context_block(self, ctx: ProjectContext) -> str:
+        ctx = self.relevant_context(ctx)
         members = "\n".join(f"- {m['name']} — {m['role'] or 'роль не указана'}" for m in ctx.members)
         artifacts = json.dumps(ctx.artifacts, ensure_ascii=False, indent=2) if ctx.artifacts else "пока нет"
         return (
@@ -167,7 +193,7 @@ class BaseAgent:
             result.ready_for_next = False
         verdict = None
         if self.use_gatekeeper and result.ready_for_next and current:
-            verdict = validators.gatekeeper_review(self.stage, self.substep, current, ctx)
+            verdict = validators.gatekeeper_review(self.stage, self.substep, current, self.relevant_context(ctx))
             if verdict is not None and not verdict.passed:
                 result.ready_for_next = False
         notes = validators.format_validation_notes(antipatterns, verdict)
@@ -187,7 +213,8 @@ class BaseAgent:
         envelope = AgentEnvelope.model_validate(data)
         artifact = None
         if envelope.artifact is not None and self.can_save:
-            artifact = update(self.artifact_type, ctx.artifacts.get(self.artifact_type, {}), envelope.artifact)
+            artifact = update(self.artifact_type, ctx.artifacts.get(self.artifact_type, {}),
+                              envelope.artifact, from_agent=True)
         current = artifact if artifact is not None else ctx.artifacts.get(self.artifact_type, {})
         return AgentResult(
             reply=envelope.reply, artifact=artifact,

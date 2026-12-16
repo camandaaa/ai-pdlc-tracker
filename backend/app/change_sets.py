@@ -73,7 +73,7 @@ def propose(session: Session, project_id: int, message: str, source_ids: list[in
                 if not source or not citation.quote.strip() or citation.quote not in source.text:
                     raise ArtifactError("Цитата не найдена в выбранном источнике")
             before = current.get(change.artifact_type, {})
-            after = update(change.artifact_type, before, change.patch)
+            after = update(change.artifact_type, before, change.patch, from_agent=True)
             if change.artifact_type == "goals":
                 after = reset_goal_scores(after, before)
             if after == before:

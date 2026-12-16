@@ -81,6 +81,10 @@ class Insight(ArtifactModel):
 
 
 class ResearchArtifact(ArtifactModel):
+    method: str = ""
+    deadline: str = ""
+    owner: str = ""
+    decision_rule: str = ""
     hypotheses: list[Hypothesis] = Field(default_factory=list)
     respondents: str = ""
     questions: list[InterviewQuestion] = Field(default_factory=list)
@@ -111,7 +115,19 @@ class UsmArtifact(ArtifactModel):
     mvp_release: int = 1
 
 
+class DodChecks(ArtifactModel):
+    diff_reviewed: bool = False
+    tests_run: bool = False
+    manual_check: bool = False
+    no_secrets: bool = False
+
+
 class BacklogItem(ArtifactModel):
+    user_story: str = ""
+    acceptance_criteria: list[str] = Field(default_factory=list)
+    dependencies: list[str] = Field(default_factory=list)
+    assignee_id: int | None = None
+    dod_checks: DodChecks = Field(default_factory=DodChecks)
     id: str
     title: str
     story_id: str | None = None
@@ -129,6 +145,10 @@ class BacklogArtifact(ArtifactModel):
 
 
 class SprintArtifact(ArtifactModel):
+    start_date: str = ""
+    end_date: str = ""
+    capacity_hours: int | None = None
+    capacity_notes: str = ""
     goal: str = ""
     item_ids: list[str] = Field(default_factory=list)
 
@@ -147,6 +167,7 @@ ARTIFACT_SCHEMAS: dict[str, type[BaseModel]] = {
 # ---------- API ----------
 
 class MemberIn(BaseModel):
+    id: int | None = None
     name: str = Field(min_length=1)
     role: str = ""
 

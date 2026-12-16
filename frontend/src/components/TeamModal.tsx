@@ -1,28 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import type { Member } from '../api/types'
-
-interface MemberRow {
-  name: string
-  role: string
-}
+import type { Member, MemberInput } from '../api/types'
 
 interface Props {
   members: Member[]
   busy?: boolean
-  onSave: (members: MemberRow[]) => Promise<void>
+  onSave: (members: MemberInput[]) => Promise<void>
   onClose: () => void
 }
 
 export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
-  const [rows, setRows] = useState<MemberRow[]>(() =>
+  const [rows, setRows] = useState<MemberInput[]>(() =>
     members.length > 0
-      ? members.map((m) => ({ name: m.name, role: m.role }))
+      ? members
       : [{ name: '', role: '' }],
   )
 
   const filled = rows.filter((r) => r.name.trim()).length
 
-  function update(i: number, patch: Partial<MemberRow>) {
+  function update(i: number, patch: Partial<MemberInput>) {
     setRows((list) => list.map((row, j) => (j === i ? { ...row, ...patch } : row)))
   }
 
@@ -30,7 +25,7 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
     e.preventDefault()
     const cleaned = rows
       .filter((r) => r.name.trim())
-      .map((r) => ({ name: r.name.trim(), role: r.role.trim() }))
+      .map((r) => ({ ...r, name: r.name.trim(), role: r.role.trim() }))
     await onSave(cleaned)
     onClose()
   }

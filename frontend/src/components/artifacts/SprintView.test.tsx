@@ -76,11 +76,11 @@ describe('SprintView', () => {
 
     fireEvent.change(
       screen.getByLabelText('Владелец задачи спринта Подсказка этажа в расписании'),
-      { target: { value: 'Никита' } },
+      { target: { value: '1' } },
     )
     expect(onUpdateOther).toHaveBeenCalledWith('backlog', {
       items: [
-        expect.objectContaining({ id: 'b1', assignee: 'Никита' }),
+        expect.objectContaining({ id: 'b1', assignee: 'Никита', assignee_id: 1 }),
         backlog.items[1],
       ],
     })
@@ -126,4 +126,27 @@ describe('SprintView', () => {
       carry_over_unfinished: true,
     })
   })
+})
+
+it('requires a verified owner and persists each check through the backlog', () => {
+  const update = vi.fn().mockResolvedValue(undefined)
+  const task = { ...backlog.items[0], assignee: 'Никита', user_story: 'Как студент, хочу найти этаж',
+    acceptance_criteria: ['Этаж виден', 'Указан корпус'], dependencies: ['t1'] }
+  const renderTask = (item: typeof task) => (
+    <SprintView artifact={sprint} artifacts={{ backlog: { items: [item] } }} onUpdateOther={update} />
+  )
+  const { rerender } = render(renderTask(task))
+  const done = () => screen.getByLabelText(/Статус задачи спринта/).querySelector('option[value="done"]')
+  expect(done()?.hasAttribute('disabled')).toBe(true)
+  fireEvent.click(screen.getByText('Бриф для ИИ-агента и чек-лист DoD'))
+  expect(screen.getByText(/Как студент, хочу найти этаж/).textContent).toContain('2. Указан корпус')
+  expect(screen.getByText(/Зависимости: t1/)).toBeTruthy()
+  fireEvent.click(screen.getByLabelText(/Человек проверил diff/))
+  expect(update).toHaveBeenCalledWith('backlog', { items: [expect.objectContaining({
+    dod_checks: { diff_reviewed: true, tests_run: false, manual_check: false, no_secrets: false },
+  })] })
+  rerender(renderTask({ ...task, dod_checks: {
+    diff_reviewed: true, tests_run: true, manual_check: true, no_secrets: true,
+  } }))
+  expect(done()?.hasAttribute('disabled')).toBe(false)
 })

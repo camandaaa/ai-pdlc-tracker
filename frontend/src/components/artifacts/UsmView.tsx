@@ -60,7 +60,7 @@ function DraggableStoryCard({
           : 'border-slate-200 bg-white text-slate-700'
       } ${editable && !busy ? 'touch-none select-none cursor-grab active:cursor-grabbing' : ''}`}
     >
-      <div className="flex items-start justify-between gap-1.5">
+      <div className="flex flex-wrap items-start justify-between gap-1.5">
         <span className="font-mono text-xs text-slate-400">{story.id}</span>
         {editable && (
           <div
@@ -75,7 +75,7 @@ function DraggableStoryCard({
               onClick={() => onMoveRelease(-1)}
               title="Поднять в более ранний релиз"
               aria-label={`Поднять историю ${story.title} в более ранний релиз`}
-              className="rounded px-1.5 py-1 text-xs text-slate-500 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
+              className="rounded px-1.5 py-1 text-sm text-slate-600 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
             >
               ↑
             </button>
@@ -85,7 +85,7 @@ function DraggableStoryCard({
               onClick={() => onMoveRelease(1)}
               title="Перенести в следующий релиз"
               aria-label={`Перенести историю ${story.title} в следующий релиз`}
-              className="rounded px-1.5 py-1 text-xs text-slate-500 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
+              className="rounded px-1.5 py-1 text-sm text-slate-600 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
             >
               ↓
             </button>
@@ -95,7 +95,7 @@ function DraggableStoryCard({
               onClick={onDelete}
               title="Удалить историю"
               aria-label={`Удалить историю ${story.title}`}
-              className="rounded px-1.5 py-1 text-xs text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
+              className="rounded px-1.5 py-1 text-sm text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
             >
               ✕
             </button>
@@ -495,7 +495,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr>
-                  <th className="sticky left-0 z-10 w-24 border border-slate-200 bg-indigo-950 px-2.5 py-2 text-xs font-semibold tracking-wide text-indigo-100 uppercase">
+                  <th className="sticky left-0 z-10 w-28 min-w-28 whitespace-nowrap border border-slate-200 bg-indigo-950 px-2.5 py-2 text-xs font-semibold tracking-wide text-indigo-100 uppercase">
                     Активность
                   </th>
                   {activities.map((activity) => (
@@ -529,7 +529,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                   ))}
                 </tr>
                 <tr>
-                  <th className="sticky left-0 z-10 w-24 border border-slate-200 bg-slate-100 px-2.5 py-2 text-xs font-semibold tracking-wide text-slate-600 uppercase">
+                  <th className="sticky left-0 z-10 w-28 min-w-28 whitespace-nowrap border border-slate-200 bg-slate-100 px-2.5 py-2 text-xs font-semibold tracking-wide text-slate-600 uppercase">
                     Шаг пути
                   </th>
                   {activities.flatMap((activity) =>
@@ -591,7 +591,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                   const row = (
                     <tr key={`rel-${release}`}>
                       <th
-                        className={`sticky left-0 z-10 w-24 border border-slate-200 px-2.5 py-2 align-top text-sm font-semibold ${
+                        className={`sticky left-0 z-10 w-28 min-w-28 whitespace-nowrap border border-slate-200 px-2.5 py-2 align-top text-sm font-semibold ${
                           inMvp
                             ? 'bg-emerald-50 text-emerald-900'
                             : 'bg-slate-50 text-slate-600'

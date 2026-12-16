@@ -51,6 +51,17 @@ def _validate_usm(data: dict) -> None:
                     raise ArtifactError("Номер релиза истории должен быть >= 1")
 
 
+def _validate_backlog(data: dict) -> None:
+    for item in data["items"]:
+        if item["executor"] != "agent" or item["status"] != "done":
+            continue
+        if not all(item["dod_checks"].values()):
+            raise ArtifactError("Агентскую задачу нельзя перевести в «Готово», пока не отмечены все 4 пункта DoD "
+                                "(проверка diff, тесты, ручная проверка, нет секретов/ПДн).")
+        if not item["assignee"].strip():
+            raise ArtifactError("У агентской задачи должен быть назначен владелец-человек до закрытия.")
+
+
 def _validate_sprint(data: dict) -> None:
     item_ids = data.get("item_ids", [])
     cleaned = [str(x).strip() for x in item_ids]
@@ -82,7 +93,7 @@ def _coerce_patch(type_: str, patch: dict) -> dict:
     return coerce(ARTIFACT_SCHEMAS[type_], patch)
 
 
-def update(type_: str, current: dict, patch: dict) -> dict:
+def update(type_: str, current: dict, patch: dict, *, from_agent: bool = False) -> dict:
     """Omitted object fields survive. Existing collection entries cannot silently disappear."""
     schema = ARTIFACT_SCHEMAS[type_]
     if unknown := set(patch) - set(schema.model_fields):
@@ -119,6 +130,15 @@ def update(type_: str, current: dict, patch: dict) -> dict:
         normalized["insights"] = previous + [i for i in normalized["insights"] if key(i) not in known]
     if type_ == "usm":
         _validate_usm(normalized)
+    elif type_ == "backlog":
+        if from_agent:
+            # A generated patch cannot sign off its own review, including via change sets.
+            old_checks = {item["id"]: item["dod_checks"] for item in normalize(type_, current)["items"]}
+            for item in normalized["items"]:
+                checks = old_checks.get(item["id"], {})
+                if any(value != checks.get(key, False) for key, value in item["dod_checks"].items()):
+                    raise ArtifactError("Только человек может менять отметки DoD. Сохрани прежние значения.")
+        _validate_backlog(normalized)
     elif type_ == "sprint":
         _validate_sprint(normalized)
     return normalized

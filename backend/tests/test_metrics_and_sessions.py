@@ -7,6 +7,9 @@ from app.main import app, get_session
 from app.models import TaskStatusEvent, now
 
 
+SPRINT_DEFAULTS = {"start_date": "", "end_date": "", "capacity_hours": None, "capacity_notes": ""}
+
+
 def _seed_sprint(client, project):
     base = f"/projects/{project}"
     assert client.put(
@@ -19,6 +22,8 @@ def _seed_sprint(client, project):
                     "priority": "must",
                     "estimate": 5,
                     "executor": "agent",
+                    "dod_checks": {"diff_reviewed": True, "tests_run": True,
+                                   "manual_check": True, "no_secrets": True},
                     "assignee": "Никита",
                     "status": "todo",
                 },
@@ -115,7 +120,7 @@ def test_close_sprint_archives_velocity_and_carries_over_unfinished(client, proj
     assert body1["closed"]["completed_estimate"] == 5
     assert body1["closed"]["planned_estimate"] == 8
     assert body1["closed"]["agent_completed"] == 1
-    assert body1["project"]["artifacts"]["sprint"] == {"goal": "", "item_ids": ["b2"]}
+    assert body1["project"]["artifacts"]["sprint"] == {**SPRINT_DEFAULTS, "goal": "", "item_ids": ["b2"]}
     assert body1["metrics"]["current_sprint_number"] == 2
     assert body1["metrics"]["velocity"]["trend_ready"] is False
 
@@ -129,7 +134,7 @@ def test_close_sprint_archives_velocity_and_carries_over_unfinished(client, proj
     assert res2.status_code == 200
     assert res2.json()["metrics"]["velocity"]["trend_ready"] is True
     assert len(res2.json()["metrics"]["velocity"]["sprints"]) == 2
-    assert res2.json()["project"]["artifacts"]["sprint"] == {"goal": "", "item_ids": []}
+    assert res2.json()["project"]["artifacts"]["sprint"] == {**SPRINT_DEFAULTS, "goal": "", "item_ids": []}
 
     # Closing an empty sprint must return 400
     assert client.post(f"{base}/sprints/close", json={}).status_code == 400

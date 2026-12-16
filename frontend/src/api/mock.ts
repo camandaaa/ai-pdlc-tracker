@@ -1,3 +1,5 @@
+import { canFinish } from '../planning'
+import type { MemberInput } from './types'
 // Моки для работы без бэкенда: VITE_USE_MOCKS=true в frontend/.env
 import type {
   BacklogArtifact,
@@ -76,6 +78,10 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
     risks: 'Гипотеза: проблема чаще всего возникает в первую неделю семестра',
   },
   research: {
+    method: 'Интервью и наблюдение',
+    deadline: '2026-12-17',
+    owner: 'Аня',
+    decision_rule: 'Продолжить, если минимум 3 из 5 участников подтвердят проблему.',
     hypotheses: [
       { text: 'Первокурсники тратят более 5 минут на поиск аудиторий корпуса А', status: 'open' },
     ],
@@ -137,6 +143,10 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
         executor: 'agent',
         executor_reason: 'Изолированный UI-компонент с понятными тестами',
         status: 'doing',
+        user_story: 'Как студент, я хочу узнать этаж, чтобы быстрее найти аудиторию.',
+        acceptance_criteria: ['Номер этажа виден рядом с аудиторией'],
+        dependencies: [],
+        dod_checks: { diff_reviewed: true, tests_run: false, manual_check: false, no_secrets: false },
       },
       {
         id: 'b2',
@@ -153,6 +163,10 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
     ],
   },
   sprint: {
+    start_date: '2026-12-14',
+    end_date: '2026-12-18',
+    capacity_hours: 16,
+    capacity_notes: 'Оставить два часа на проверку и демо.',
     goal: 'К пятнице показать сквозной поиск одной аудитории с подсказкой корпуса и этажа и проверить сценарий с 3 первокурсниками.',
     item_ids: ['b1', 'b2'],
   },
@@ -277,10 +291,19 @@ export const mockApi = {
 
   getProject: (id: number) => delay(snapshot(id)),
 
-  updateMembers: (id: number, members: { name: string; role: string }[]) => {
+  updateMembers: (id: number, members: MemberInput[]) => {
     const p = projects.get(id)
     if (!p) return Promise.reject(new Error('Проект не найден'))
-    p.members = members.map((m) => ({ id: nextId++, ...m }))
+    p.members = members.map((m) => ({ ...m, id: m.id ?? nextId++ }))
+    const backlog = p.artifacts.backlog as BacklogArtifact | undefined
+    if (backlog) {
+      p.artifacts = { ...p.artifacts, backlog: { items: backlog.items.map((item) => {
+        if (item.assignee_id == null) return item
+        const owner = p.members.find((m) => m.id === item.assignee_id)
+        return { ...item, assignee_id: owner?.id ?? null,
+          assignee: owner?.name ?? (item.status === 'done' ? item.assignee : '') }
+      }) } }
+    }
     return delay(snapshot(id))
   },
 
@@ -329,6 +352,9 @@ export const mockApi = {
       data && typeof data === 'object' && !Array.isArray(data)
         ? { ...prev, ...(data as Record<string, unknown>) }
         : data
+    if (type === 'backlog' && (merged as BacklogArtifact).items?.some((i) => i.status === 'done' && !canFinish(i))) {
+      return Promise.reject(new Error('Назначьте владельца и отметьте все 4 пункта DoD.'))
+    }
     p.artifacts = { ...p.artifacts, [type]: merged }
     return delay(merged as T)
   },

@@ -83,7 +83,7 @@ class GoalsAgent(BaseAgent):
     def assess(self, artifact: dict, ctx: ProjectContext, message: str = "") -> dict:
         # Do not let the reviewer see or simply copy the generator's boolean scores.
         goals = [{"id": g["id"], "text": g["text"]} for g in artifact["goals"]]
-        context = {k: v for k, v in ctx.artifacts.items() if k != "goals"}
+        context = {k: v for k, v in self.relevant_context(ctx).artifacts.items() if k != "goals"}
         evidence_text = json.dumps(context, ensure_ascii=False) + "\n" + "\n".join(g["text"] for g in goals)
         evidence_text += "\n" + "\n".join(m["content"] for m in ctx.history if m["role"] == "user") + "\n" + message
         prompt = (

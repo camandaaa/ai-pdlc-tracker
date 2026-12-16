@@ -1,3 +1,4 @@
+import type { MemberInput } from '../api/types'
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
@@ -400,7 +401,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     }
   }
 
-  async function saveMembers(members: { name: string; role: string }[]) {
+  async function saveMembers(members: MemberInput[]) {
     if (busyRef.current) return
     lock(true)
     setChatError(null)

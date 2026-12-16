@@ -1,3 +1,4 @@
+import { canFinish } from '../planning'
 import { useState, type FormEvent } from 'react'
 import type {
   BacklogArtifact,
@@ -682,7 +683,7 @@ export function TeamProgressPanel({
                       className="shrink-0 rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm"
                     >
                       {Object.entries(STATUS_LABELS).map(([k, label]) => (
-                        <option key={k} value={k}>
+                        <option key={k} value={k} disabled={k === 'done' && !canFinish(item)}>
                           {label}
                         </option>
                       ))}
@@ -722,7 +723,7 @@ export function TeamProgressPanel({
           ) : (
             <ul className="space-y-1 text-sm">
               {project.members.map((m) => {
-                const owned = sprintItems.filter((i) => i.assignee === m.name)
+                const owned = sprintItems.filter((i) => i.assignee_id != null ? i.assignee_id === m.id : i.assignee === m.name)
                 const aiReviews = owned.filter((i) => i.executor === 'agent').length
                 return (
                   <li

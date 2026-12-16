@@ -160,13 +160,38 @@ def update_members(
 ):
     bump(session, project.id, revision(session, project.id))
     existing = session.exec(select(Member).where(Member.project_id == project.id)).all()
-    for row in existing:
-        session.delete(row)
+    remaining = {m.id: m for m in existing}
+    retained = {}
     for m in members:
         name = m.name.strip()
         if not name:
             raise HTTPException(422, "Имя участника не может быть пустым")
-        session.add(Member(project_id=project.id, name=name, role=m.role.strip()))
+        if m.id is None:
+            session.add(Member(project_id=project.id, name=name, role=m.role.strip()))
+            continue
+        row = remaining.pop(m.id, None)
+        if row is None:
+            raise HTTPException(422, "Неизвестный или повторяющийся ID участника")
+        row.name, row.role = name, m.role.strip()
+        retained[m.id] = name
+    session.flush()
+    for row in remaining.values():
+        session.delete(row)
+
+    backlog = orchestrator.get_artifacts(session, project.id).get("backlog")
+    changed = False
+    for item in (backlog or {}).get("items", []):
+        owner = item.get("assignee_id")
+        if owner in retained and item["assignee"] != retained[owner]:
+            item["assignee"] = retained[owner]
+            changed = True
+        elif owner in remaining:
+            item["assignee_id"] = None
+            if item["status"] != "done":
+                item["assignee"] = ""
+            changed = True
+    if changed:
+        orchestrator.save_artifact(session, project.id, "backlog", backlog)
     session.commit()
     session.refresh(project)
     return project_out(session, project)

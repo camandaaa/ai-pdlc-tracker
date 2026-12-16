@@ -3,6 +3,10 @@ import type { Persona, ResearchArtifact } from '../../api/types'
 
 type HypothesisStatus = 'open' | 'confirmed' | 'rejected'
 
+const planFields = [
+  ['method', 'Метод'], ['deadline', 'Срок'], ['owner', 'Ответственный'], ['decision_rule', 'Правило решения'],
+] as const
+
 const HYPOTHESIS_META: Record<HypothesisStatus, { label: string; badge: string }> = {
   open: { label: 'Открыта', badge: 'bg-slate-100 text-slate-600' },
   confirmed: { label: 'Подтверждена', badge: 'bg-emerald-100 text-emerald-800' },
@@ -54,6 +58,28 @@ export function ResearchView({
 
   return (
     <div className="space-y-4 text-sm">
+      {(!substep || substep === 'plan') && (
+        <form
+          key={JSON.stringify(planFields.map(([key]) => artifact[key]))}
+          className="space-y-3 rounded-lg border border-slate-200 bg-slate-50 p-3"
+          onSubmit={(e) => {
+            e.preventDefault()
+            const data = new FormData(e.currentTarget)
+            void onUpdate?.(Object.fromEntries(planFields.map(([k]) => [k, String(data.get(k)).trim()])))
+          }}
+        >
+          <h4 className="text-base font-semibold">План исследования</h4>
+          {planFields.map(([key, title]) => (
+            <label key={key} className="block">
+              {title}
+              <textarea name={key} rows={key === 'decision_rule' ? 3 : 1}
+                disabled={!onUpdate || busy} defaultValue={artifact[key]}
+                className="mt-1 block w-full rounded border border-slate-300 bg-white" />
+            </label>
+          ))}
+          {onUpdate && <button disabled={busy} className="rounded bg-indigo-600 text-white disabled:opacity-50">Сохранить план</button>}
+        </form>
+      )}
       {substep === 'synthesis' && onOpenChanges && (
         <div className="rounded-lg border border-indigo-200 bg-indigo-50 p-3 text-sm text-indigo-900">
           <p>

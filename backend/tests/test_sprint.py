@@ -5,6 +5,9 @@ from app.agents.base import ProjectContext
 from app.agents.sprint import SprintAgent
 
 
+SPRINT_DEFAULTS = {"start_date": "", "end_date": "", "capacity_hours": None, "capacity_notes": ""}
+
+
 def backlog_ctx():
     return ProjectContext(
         "Pilot",
@@ -58,6 +61,7 @@ def test_sprint_agent_registered_and_validates_backlog_ids():
     )
     assert res.ready_for_next
     assert res.artifact == {
+        **SPRINT_DEFAULTS,
         "goal": "К пятнице проверить поиск этажа на 3 студентах",
         "item_ids": ["b1", "b2"],
     }
@@ -118,5 +122,5 @@ def test_sprint_chat_saves_artifact_and_marks_ready(client, project, monkeypatch
     body = res.json()
     assert body["stage"] == "sprint"
     assert body["ready_for_next"] is True
-    assert body["artifact"] == sprint
-    assert client.get(f"{base}/artifacts/sprint").json() == sprint
+    assert body["artifact"] == {**SPRINT_DEFAULTS, **sprint}
+    assert client.get(f"{base}/artifacts/sprint").json() == {**SPRINT_DEFAULTS, **sprint}

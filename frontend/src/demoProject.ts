@@ -46,6 +46,10 @@ export async function createDemoProject(): Promise<Project> {
   })
 
   await api.putArtifact(project.id, 'research', {
+    method: 'Интервью и наблюдение',
+    deadline: '2026-12-17',
+    owner: 'Аня',
+    decision_rule: 'Продолжить, если минимум 3 из 5 участников подтвердят проблему.',
     hypotheses: [
       {
         text: 'Студенты оформляют заявки на лабораторное оборудование индивидуально перед каждой парой',
@@ -127,9 +131,14 @@ export async function createDemoProject(): Promise<Project> {
         priority_reason: 'Основа сквозного MVP-среза',
         estimate: 5,
         assignee: 'Паша',
+        assignee_id: project.members.find((m) => m.name === 'Паша')?.id,
         executor: 'agent',
         executor_reason: 'Типовая форма с чёткой валидацией и компонентными тестами',
         status: 'done',
+        user_story: 'Как студент, я хочу выбрать свободный комплект к началу пары.',
+        acceptance_criteria: ['Занятые слоты недоступны', 'Заявка сохраняется после перезагрузки'],
+        dependencies: [],
+        dod_checks: { diff_reviewed: true, tests_run: true, manual_check: true, no_secrets: true },
       },
       {
         id: 'b2',
@@ -139,9 +148,14 @@ export async function createDemoProject(): Promise<Project> {
         priority_reason: 'Закрывает шаг подтверждения для студента',
         estimate: 3,
         assignee: 'Никита',
+        assignee_id: project.members.find((m) => m.name === 'Никита')?.id,
         executor: 'agent',
         executor_reason: 'Изолированный сервис отправки с unit-тестами',
         status: 'doing',
+        user_story: 'Как студент, я хочу получить уведомление, чтобы знать, что бронь подтверждена.',
+        acceptance_criteria: ['Уведомление приходит после подтверждения', 'Повторного сообщения нет'],
+        dependencies: ['b1'],
+        dod_checks: { diff_reviewed: true, tests_run: false, manual_check: false, no_secrets: false },
       },
       {
         id: 'b3',
@@ -151,6 +165,7 @@ export async function createDemoProject(): Promise<Project> {
         priority_reason: 'Нужно для замера цели SMARTER',
         estimate: 3,
         assignee: 'Аня',
+        assignee_id: project.members.find((m) => m.name === 'Аня')?.id,
         executor: 'human',
         executor_reason: 'Живые пользовательские сессии проводит команда',
         status: 'todo',
@@ -159,6 +174,10 @@ export async function createDemoProject(): Promise<Project> {
   })
 
   await api.putArtifact(project.id, 'sprint', {
+    start_date: '2026-12-14',
+    end_date: '2026-12-18',
+    capacity_hours: 16,
+    capacity_notes: 'Оставить два часа на проверку и демо.',
     goal: 'К пятнице показать сквозное бронирование одного комплекта оборудования на тестовом расписании и замерить время заявки на 5 студентах.',
     item_ids: ['b1', 'b2', 'b3'],
   })
