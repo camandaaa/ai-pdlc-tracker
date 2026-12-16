@@ -139,6 +139,17 @@ class GatekeeperVerdict(BaseModel):
     issues: list[GatekeeperIssue] = Field(default_factory=list)
 
 
+def scope_drift(stage: str, reply: str) -> bool:
+    if stage not in {"ikr", "goals", "canvas"}:
+        return False
+    markers = r"User Story Map|Бэклог(?: спринта)?|Sprint Goal|MoSCoW|Цель спринта"
+    if stage != "goals":
+        markers += r"|(?:Цели )?SMARTER"
+    if stage != "canvas":
+        markers += r"|(?:Lean )?Canvas"
+    return bool(re.search(rf"^[ \t#>*_\d.)-]*(?:{markers})\b", reply, re.I | re.M))
+
+
 def check_antipatterns(
     stage: str,
     substep: str | None,
@@ -149,6 +160,9 @@ def check_antipatterns(
     """Быстрые детерминированные проверки смысловых антипаттернов и утечек (0 токенов)."""
     issues: list[ValidationIssue] = []
 
+    if scope_drift(stage, reply):
+        issues.append(ValidationIssue(code="scope_drift", severity="warn",
+                                      message="Продолжите другой этап в отдельном чате через «Дальше →»."))
     blob = reply + "\n" + (json.dumps(artifact, ensure_ascii=False) if artifact else "")
     if _SECRET_RE.search(blob):
         issues.append(

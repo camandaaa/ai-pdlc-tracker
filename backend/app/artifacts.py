@@ -1,8 +1,9 @@
 """Conservative artifact updates shared by chat, manual edits and change sets."""
 from copy import deepcopy
+from typing import get_args, get_origin
 from uuid import NAMESPACE_URL, uuid5
 
-from app.schemas import ARTIFACT_SCHEMAS
+from app.schemas import ARTIFACT_SCHEMAS, ArtifactModel
 
 
 class ArtifactError(ValueError):
@@ -57,11 +58,36 @@ def _validate_sprint(data: dict) -> None:
         raise ArtifactError("ID задач в спринте должны быть непустыми и уникальными")
 
 
+def _coerce_patch(type_: str, patch: dict) -> dict:
+    """Only repair unambiguous schema defaults. Unknown keys still reach strict validation."""
+    def coerce(annotation, value, default=None):
+        if get_origin(annotation) is list:
+            if value is None:
+                return []
+            if isinstance(value, list):
+                return [coerce(get_args(annotation)[0], item) for item in value]
+        if annotation is str and default == "" and value is None:
+            return ""
+        if annotation in (int, int | None) and isinstance(value, str):
+            if annotation == int | None and not value.strip():
+                return None
+            if value.strip().isdecimal() and len(value.strip()) < 20:
+                return int(value)
+        if isinstance(annotation, type) and issubclass(annotation, ArtifactModel) and isinstance(value, dict):
+            fields = annotation.model_fields
+            return {k: coerce(fields[k].annotation, v, fields[k].default) if k in fields else v
+                    for k, v in value.items()}
+        return value
+
+    return coerce(ARTIFACT_SCHEMAS[type_], patch)
+
+
 def update(type_: str, current: dict, patch: dict) -> dict:
     """Omitted object fields survive. Existing collection entries cannot silently disappear."""
     schema = ARTIFACT_SCHEMAS[type_]
     if unknown := set(patch) - set(schema.model_fields):
         raise ArtifactError(f"Неизвестные поля: {', '.join(sorted(unknown))}")
+    patch = _coerce_patch(type_, patch)
     result = merge_objects(current, patch)
     collections = {"goals": "goals", "backlog": "items", "research": "insights"}
     collection = collections.get(type_)
@@ -73,14 +99,24 @@ def update(type_: str, current: dict, patch: dict) -> dict:
         if type_ in {"goals", "backlog"}:
             old_by_id = {x["id"]: x for x in previous if x.get("id")}
             ids = [x.get("id") for x in incoming if isinstance(x, dict) and x.get("id")]
+            if any(not isinstance(x.get("id", ""), str) for x in incoming):
+                raise ArtifactError("ID должен быть строкой")
             if len(ids) != len(set(ids)):
                 raise ArtifactError("Идентификаторы должны быть уникальными")
             if not set(old_by_id).issubset(ids):
                 raise ArtifactError("Нельзя молча удалить существующие цели или задачи. Сохраните их ID; ненужные задачи пометьте wont.")
             result[collection] = [merge_objects(old_by_id.get(x.get("id"), {}), x) for x in incoming]
-        elif any(item not in incoming for item in previous):
-            raise ArtifactError("Сохраните ранее полученные наблюдения")
     normalized = normalize(type_, result)
+    if type_ == "research" and "insights" in patch:
+        def key(item):
+            return item.get("source_id"), item["text"].strip()
+
+        previous = normalize(type_, current)["insights"]
+        known = {key(item) for item in previous}
+        if not known.issubset(map(key, normalized["insights"])):
+            raise ArtifactError("Сохраните ранее полученные наблюдения")
+        # Never overwrite previously verified interview quotes with a paraphrase.
+        normalized["insights"] = previous + [i for i in normalized["insights"] if key(i) not in known]
     if type_ == "usm":
         _validate_usm(normalized)
     elif type_ == "sprint":
