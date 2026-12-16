@@ -62,6 +62,7 @@ def format_team_metrics(ctx: ProjectContext) -> str:
 
 class CeremonyAgent(BaseAgent):
     knowledge_files = ["10-rituals.md", "11-team-metrics.md"]
+    use_gatekeeper = False
 
     def __init__(self, ceremony: str) -> None:
         self.stage = ceremony

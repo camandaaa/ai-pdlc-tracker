@@ -47,6 +47,7 @@ class GoalsAgent(BaseAgent):
     stage = "goals"
     prompt_file = "goals.md"
     knowledge_files = ["04-smarter.md"]
+    use_gatekeeper = False  # у этапа целей свой независимый 2-проходный SMARTER-критик
 
     def run(self, ctx, message, mode):
         result = super().run(ctx, message, mode)

@@ -38,7 +38,9 @@ class ResearchAgent(BaseAgent):
 
     def meets_criteria(self, artifact):
         if self.substep == "plan":
-            return bool(artifact.get("hypotheses") and artifact.get("respondents", "").strip())
+            persona = artifact.get("persona") or {}
+            has_persona = bool(str(persona.get("name", "")).strip() or str(persona.get("description", "")).strip())
+            return bool(artifact.get("hypotheses") and artifact.get("respondents", "").strip() and has_persona)
         if self.substep == "questions":
             return bool(artifact.get("questions")) and all(not q.get("issue") for q in artifact["questions"])
         if self.substep == "synthesis":

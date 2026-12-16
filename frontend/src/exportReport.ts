@@ -10,6 +10,7 @@ import type {
   SprintArtifact,
   UsmArtifact,
 } from './api/types'
+import { getStageReadiness } from './readiness'
 
 export function buildProjectReportMarkdown(
   project: Project,
@@ -28,6 +29,22 @@ export function buildProjectReportMarkdown(
     for (const m of project.members) {
       lines.push(`- **${m.name}** — ${m.role || 'роль не указана'}`)
     }
+  }
+
+  lines.push('', '## Сводка готовности этапов PDLC')
+  lines.push('| Этап | Статус по критериям | Пояснение |')
+  lines.push('|---|---|---|')
+  for (const s of project.stages) {
+    const r = getStageReadiness(s.key, project.artifacts)
+    const label =
+      r.status === 'ready'
+        ? 'Готов по критериям'
+        : s.status === 'done'
+          ? '⚠ Пропущен без полной готовности'
+          : r.status === 'draft'
+            ? 'Черновик'
+            : 'Не начат'
+    lines.push(`| ${s.title} | ${label} | ${r.reason} |`)
   }
 
   const ikr = project.artifacts.ikr as Partial<IkrArtifact> | undefined
