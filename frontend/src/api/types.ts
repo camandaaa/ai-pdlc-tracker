@@ -49,6 +49,7 @@ export interface ChatRequest {
   message: string
   mode: Mode
   ceremony?: Ceremony
+  session_id?: number
 }
 
 export interface ChatResponse {
@@ -193,4 +194,82 @@ export interface ChangeSet {
     reason: string
     citations: { source_id: number; quote: string }[]
   }[]
+}
+
+export interface SprintRecordSummary {
+  id: number
+  number: number
+  goal: string
+  estimate_unit: string
+  planned_count: number
+  completed_count: number
+  planned_estimate: number | null
+  completed_estimate: number | null
+  human_completed: number
+  agent_completed: number
+  closed_at: string
+}
+
+export interface RetroActionItem {
+  id: number
+  sprint_number: number
+  action: string
+  owner: string
+  due_date: string
+  effect_signal: string
+  status: 'open' | 'done' | 'dropped'
+  outcome_note: string
+  created_at: string
+}
+
+export interface CeremonySession {
+  id: number
+  ceremony: Ceremony
+  title: string
+  created_at: string
+}
+
+export interface ProjectMetrics {
+  current_sprint_number: number
+  current_sprint: {
+    goal: string
+    total: number
+    todo: number
+    doing: number
+    done: number
+    human_count: number
+    agent_count: number
+    unowned_agent_ids: string[]
+    has_estimates: boolean
+    done_estimate: number
+    total_estimate: number
+  }
+  cycle_time: {
+    completed_samples: { item_id: string; title: string; hours: number; from_doing: boolean }[]
+    median_hours: number | null
+    in_progress_ages: { item_id: string; title: string; hours: number }[]
+    note: string
+  }
+  burndown: {
+    points: { date: string; remaining_tasks: number; done_tasks: number; total_tasks: number }[]
+    has_enough_days: boolean
+    note: string
+  }
+  velocity: {
+    sprints: SprintRecordSummary[]
+    trend_ready: boolean
+    note: string
+  }
+  retro_actions: {
+    open_count: number
+    done_count: number
+    items: RetroActionItem[]
+  }
+  status_events_count: number
+}
+
+export interface SprintCloseResponse {
+  closed: SprintRecordSummary
+  project: Project
+  metrics: ProjectMetrics
 }

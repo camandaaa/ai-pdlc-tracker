@@ -1,6 +1,20 @@
 import { USE_MOCKS } from '../config'
 import { mockApi } from './mock'
-import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, ProjectSummary, ResearchSource, ChangeSet } from './types'
+import type {
+  Ceremony,
+  CeremonySession,
+  ChangeSet,
+  ChatRequest,
+  ChatResponse,
+  Message,
+  Project,
+  ProjectCreate,
+  ProjectMetrics,
+  ProjectSummary,
+  ResearchSource,
+  RetroActionItem,
+  SprintCloseResponse,
+} from './types'
 
 export class ApiError extends Error {}
 
@@ -48,6 +62,27 @@ export const realApi = {
   nextStage: (id: number) => post<Project>(`/projects/${id}/stage/next`),
   gotoStage: (id: number, stage: string, substep?: string | null) =>
     post<Project>(`/projects/${id}/stage/goto`, substep !== undefined ? { stage, substep } : { stage }),
+  getMetrics: (id: number) => request<ProjectMetrics>(`/projects/${id}/metrics`),
+  closeSprint: (id: number, body: { estimate_unit?: string; carry_over_unfinished?: boolean }) =>
+    post<SprintCloseResponse>(`/projects/${id}/sprints/close`, body),
+  getRetroActions: (id: number) => request<RetroActionItem[]>(`/projects/${id}/retro-actions`),
+  addRetroAction: (
+    id: number,
+    data: { action: string; owner?: string; due_date?: string; effect_signal?: string; sprint_number?: number },
+  ) => post<RetroActionItem>(`/projects/${id}/retro-actions`, data),
+  updateRetroAction: (
+    id: number,
+    actionId: number,
+    patch: Partial<Pick<RetroActionItem, 'status' | 'outcome_note' | 'owner' | 'due_date' | 'effect_signal'>>,
+  ) =>
+    request<RetroActionItem>(`/projects/${id}/retro-actions/${actionId}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    }),
+  getCeremonySessions: (id: number, ceremony: Ceremony) =>
+    request<CeremonySession[]>(`/projects/${id}/ceremonies/${ceremony}/sessions`),
+  createCeremonySession: (id: number, ceremony: Ceremony, title = '') =>
+    post<CeremonySession>(`/projects/${id}/ceremonies/${ceremony}/sessions`, { title }),
 }
 
 export type Api = typeof realApi

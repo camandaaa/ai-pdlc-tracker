@@ -1,8 +1,12 @@
+import { useState, type FormEvent } from 'react'
 import type {
   BacklogArtifact,
   BacklogItem,
   Ceremony,
+  CeremonySession,
   Project,
+  ProjectMetrics,
+  RetroActionItem,
   SprintArtifact,
 } from '../api/types'
 import { getStageReadiness } from '../readiness'
@@ -58,14 +62,14 @@ const CEREMONY_GUIDE: Record<
     title: 'Retro · Анализ и улучшения',
     subtitle: 'Факты процесса без поиска виноватых',
     bullets: [
-      'Опирайтесь на факты спринта и метрики потока, а не рейтинг людей.',
-      'Разберите, где задачи ждали дольше всего (например, ревью ИИ).',
-      'Выберите 1–2 улучшения: действие, владелец, срок и признак эффекта.',
+      'Сначала проверьте итог открытых улучшений с прошлого Retro.',
+      'Разберите реальные метрики потока (burndown, cycle time, velocity) без рейтинга людей.',
+      'Зафиксируйте 1–2 улучшения: действие, владелец, срок и признак эффекта.',
     ],
     starters: [
       {
         label: 'Провести Retro спринта',
-        prompt: 'Проведи Retro по текущему спринту и нашим метрикам: помоги найти узкое место и сформулировать 1–2 проверяемых улучшения процесса.',
+        prompt: 'Проведи Retro по текущему спринту, нашим метрикам и прошлым улучшениям: помоги найти узкое место и зафиксировать 1–2 проверяемых улучшения процесса.',
       },
       {
         label: 'Оценить работу с ИИ-агентами',
@@ -81,10 +85,31 @@ const STATUS_LABELS: Record<BacklogItem['status'], string> = {
   done: 'Готово',
 }
 
+const RETRO_STATUS_LABELS: Record<RetroActionItem['status'], string> = {
+  open: 'Открыто',
+  done: 'Проверено · сработало',
+  dropped: 'Отменено',
+}
+
 interface Props {
   project: Project
   ceremony: Ceremony
+  metrics?: ProjectMetrics | null
+  sessions?: CeremonySession[]
+  activeSessionId?: number | null
   busy?: boolean
+  onSelectSession?: (sessionId: number | null) => void
+  onCreateSession?: (title?: string) => Promise<void>
+  onAddRetroAction?: (data: {
+    action: string
+    owner: string
+    due_date: string
+    effect_signal: string
+  }) => Promise<void>
+  onUpdateRetroAction?: (
+    actionId: number,
+    patch: Partial<Pick<RetroActionItem, 'status' | 'outcome_note'>>,
+  ) => Promise<void>
   onQuickPrompt?: (text: string) => void
   onUpdateOther?: (type: string, patch: Record<string, unknown>) => Promise<void>
   onOpenTeam?: () => void
@@ -93,11 +118,26 @@ interface Props {
 export function TeamProgressPanel({
   project,
   ceremony,
+  metrics = null,
+  sessions = [],
+  activeSessionId = null,
   busy = false,
+  onSelectSession,
+  onCreateSession,
+  onAddRetroAction,
+  onUpdateRetroAction,
   onQuickPrompt,
   onUpdateOther,
   onOpenTeam,
 }: Props) {
+  const [addingRetro, setAddingRetro] = useState(false)
+  const [retroAction, setRetroAction] = useState('')
+  const [retroOwner, setRetroOwner] = useState('')
+  const [retroDue, setRetroDue] = useState('')
+  const [retroSignal, setRetroSignal] = useState('')
+  const [editingNoteId, setEditingNoteId] = useState<number | null>(null)
+  const [noteDraft, setNoteDraft] = useState('')
+
   const guide = CEREMONY_GUIDE[ceremony]
   const backlog =
     (project.artifacts.backlog as Partial<BacklogArtifact> | undefined)?.items ?? []
@@ -132,15 +172,75 @@ export function TeamProgressPanel({
   const readyStages = stageReadiness.filter((s) => s.status === 'ready').length
   const draftStages = stageReadiness.filter((s) => s.status === 'draft').length
 
+  const sprintNumber = metrics?.current_sprint_number ?? 1
+  const retroItems = metrics?.retro_actions.items ?? []
+  const burndownPoints = metrics?.burndown.points ?? []
+  const maxBurndown = Math.max(1, ...burndownPoints.map((p) => p.total_tasks))
+
   async function changeTaskStatus(id: string, status: BacklogItem['status']) {
     if (!onUpdateOther) return
     const next = backlog.map((item) => (item.id === id ? { ...item, status } : item))
     await onUpdateOther('backlog', { items: next })
   }
 
+  async function submitRetroAction(e: FormEvent) {
+    e.preventDefault()
+    if (!onAddRetroAction || !retroAction.trim()) return
+    await onAddRetroAction({
+      action: retroAction.trim(),
+      owner: retroOwner.trim(),
+      due_date: retroDue.trim(),
+      effect_signal: retroSignal.trim(),
+    })
+    setRetroAction('')
+    setRetroOwner('')
+    setRetroDue('')
+    setRetroSignal('')
+    setAddingRetro(false)
+  }
+
   return (
     <aside className="order-first max-h-64 shrink-0 overflow-y-auto border-b border-slate-200 bg-white p-5 lg:order-none lg:max-h-none lg:w-[var(--side-panel-width,420px)] lg:border-b-0">
       <div className="space-y-4 text-sm">
+        {/* Встречи (отдельные сессии церемоний) */}
+        {(onSelectSession || onCreateSession) && (
+          <section className="rounded-lg border border-slate-200 bg-slate-50/70 p-2.5 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <span className="font-semibold tracking-wide text-slate-500 uppercase">
+                Встречи ({sessions.length + 1})
+              </span>
+              {onCreateSession && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => void onCreateSession()}
+                  className="rounded bg-violet-600 px-2 py-0.5 font-medium text-white hover:bg-violet-700 disabled:opacity-40"
+                >
+                  + Новая встреча
+                </button>
+              )}
+            </div>
+            {onSelectSession && (
+              <select
+                aria-label="Выбор встречи церемонии"
+                value={activeSessionId === null ? '' : String(activeSessionId)}
+                disabled={busy}
+                onChange={(e) =>
+                  onSelectSession(e.target.value ? Number(e.target.value) : null)
+                }
+                className="mt-2 w-full rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+              >
+                <option value="">Общая ветка ({ceremony.toUpperCase()})</option>
+                {sessions.map((s) => (
+                  <option key={s.id} value={String(s.id)}>
+                    {s.title}
+                  </option>
+                ))}
+              </select>
+            )}
+          </section>
+        )}
+
         {/* Памятка церемонии + быстрый старт */}
         <section className="rounded-lg border border-indigo-200 bg-indigo-50/50 p-3">
           <h3 className="font-semibold text-indigo-950">{guide.title}</h3>
@@ -198,10 +298,10 @@ export function TeamProgressPanel({
           </div>
         </section>
 
-        {/* Метрики спринта */}
+        {/* Метрики текущего спринта */}
         <section className="space-y-2 rounded-lg border border-slate-200 p-3 text-xs">
           <h4 className="font-semibold tracking-wide text-slate-500 uppercase">
-            Метрики текущего спринта
+            Метрики спринта №{sprintNumber}
           </h4>
           {sprintGoal && (
             <p className="text-slate-700">
@@ -250,16 +350,292 @@ export function TeamProgressPanel({
                 </span>
                 {estimatedItems.length > 0 && (
                   <span className="rounded bg-slate-100 px-2 py-0.5 text-slate-700">
-                    Done SP: {doneEst}/{totalEst}
+                    Оценки (Done): {doneEst}/{totalEst}
                   </span>
                 )}
               </div>
               <p className="text-[11px] text-slate-400">
-                Метрики показывают поток работы, а не рейтинг участников. Один спринт не задаёт тренд velocity.
+                Метрики показывают поток работы, а не рейтинг участников.
               </p>
             </>
           )}
         </section>
+
+        {/* Burndown и Cycle Time (из реальной истории статусов) */}
+        {metrics && (
+          <section className="space-y-2.5 rounded-lg border border-slate-200 p-3 text-xs">
+            <h4 className="font-semibold tracking-wide text-slate-500 uppercase">
+              Поток: Burndown и Cycle Time
+            </h4>
+            <div>
+              <p className="font-medium text-slate-700">Burndown (оставшиеся задачи)</p>
+              {burndownPoints.length > 0 ? (
+                <div className="mt-1.5 flex items-end gap-1.5 rounded bg-slate-50 p-2">
+                  {burndownPoints.slice(-10).map((pt) => {
+                    const heightPct = Math.max(
+                      12,
+                      Math.round((pt.remaining_tasks / maxBurndown) * 100),
+                    )
+                    return (
+                      <div key={pt.date} className="flex flex-1 flex-col items-center gap-0.5">
+                        <span className="text-[10px] font-medium text-slate-700">
+                          {pt.remaining_tasks}
+                        </span>
+                        <div className="flex h-12 w-full items-end">
+                          <div
+                            title={`${pt.date}: осталось ${pt.remaining_tasks}, готово ${pt.done_tasks}`}
+                            className="w-full rounded-t bg-indigo-500/80"
+                            style={{ height: `${heightPct}%` }}
+                          />
+                        </div>
+                        <span className="text-[9px] text-slate-400">
+                          {pt.date.slice(5)}
+                        </span>
+                      </div>
+                    )
+                  })}
+                </div>
+              ) : null}
+              <p className="mt-1 text-[11px] text-slate-500">{metrics.burndown.note}</p>
+            </div>
+
+            <div className="border-t border-slate-100 pt-2">
+              <p className="font-medium text-slate-700">
+                Cycle Time
+                {metrics.cycle_time.median_hours !== null
+                  ? `: медиана ${metrics.cycle_time.median_hours} ч`
+                  : ''}
+              </p>
+              {metrics.cycle_time.in_progress_ages.length > 0 && (
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {metrics.cycle_time.in_progress_ages.map((x) => (
+                    <span
+                      key={x.item_id}
+                      className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] text-amber-900"
+                    >
+                      WIP {x.item_id}: {x.hours} ч
+                    </span>
+                  ))}
+                </div>
+              )}
+              <p className="mt-1 text-[11px] text-slate-500">{metrics.cycle_time.note}</p>
+            </div>
+
+            <div className="border-t border-slate-100 pt-2">
+              <p className="font-medium text-slate-700">
+                Velocity (архив спринтов: {metrics.velocity.sprints.length})
+              </p>
+              {metrics.velocity.sprints.length > 0 && (
+                <ul className="mt-1.5 space-y-1">
+                  {metrics.velocity.sprints.map((s) => {
+                    const unit = s.estimate_unit ? ` ${s.estimate_unit}` : ''
+                    return (
+                      <li
+                        key={s.id}
+                        className="flex items-center justify-between rounded bg-slate-50 px-2 py-1 text-[11px]"
+                      >
+                        <span className="font-medium text-slate-700">
+                          Спринт {s.number}
+                        </span>
+                        <span className="text-slate-600">
+                          {s.completed_count}/{s.planned_count} задач
+                          {s.planned_estimate !== null
+                            ? ` · оценки ${s.completed_estimate ?? 0}/${s.planned_estimate}${unit}`
+                            : ''}
+                        </span>
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              <p className="mt-1 text-[11px] text-slate-500">{metrics.velocity.note}</p>
+            </div>
+          </section>
+        )}
+
+        {/* Улучшения процесса (Retro Action Items) */}
+        {(ceremony === 'retro' || retroItems.length > 0 || onAddRetroAction) && (
+          <section className="space-y-2 rounded-lg border border-violet-200 bg-violet-50/30 p-3 text-xs">
+            <div className="flex items-center justify-between gap-2">
+              <h4 className="font-semibold tracking-wide text-violet-950 uppercase">
+                Улучшения Retro ({retroItems.filter((a) => a.status === 'open').length} откр.)
+              </h4>
+              {onAddRetroAction && (
+                <button
+                  type="button"
+                  disabled={busy}
+                  onClick={() => setAddingRetro((v) => !v)}
+                  className="text-violet-700 hover:underline disabled:opacity-40"
+                >
+                  {addingRetro ? 'Скрыть' : '+ Зафиксировать'}
+                </button>
+              )}
+            </div>
+
+            {addingRetro && onAddRetroAction && (
+              <form
+                onSubmit={(e) => void submitRetroAction(e)}
+                className="space-y-1.5 rounded border border-violet-200 bg-white p-2.5"
+              >
+                <input
+                  required
+                  aria-label="Улучшение процесса"
+                  value={retroAction}
+                  onChange={(e) => setRetroAction(e.target.value)}
+                  disabled={busy}
+                  placeholder="Конкретное улучшение (например: окно ревью PR в 18:00)"
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                />
+                <div className="grid grid-cols-2 gap-1.5">
+                  {project.members.length > 0 ? (
+                    <select
+                      aria-label="Владелец улучшения"
+                      value={retroOwner}
+                      onChange={(e) => setRetroOwner(e.target.value)}
+                      disabled={busy}
+                      className="rounded border border-slate-300 bg-white px-2 py-1 text-xs"
+                    >
+                      <option value="">Владелец…</option>
+                      {project.members.map((m) => (
+                        <option key={m.id} value={m.name}>
+                          {m.name}
+                        </option>
+                      ))}
+                    </select>
+                  ) : (
+                    <input
+                      aria-label="Владелец улучшения"
+                      value={retroOwner}
+                      onChange={(e) => setRetroOwner(e.target.value)}
+                      disabled={busy}
+                      placeholder="Владелец"
+                      className="rounded border border-slate-300 px-2 py-1 text-xs"
+                    />
+                  )}
+                  <input
+                    aria-label="Срок проверки"
+                    value={retroDue}
+                    onChange={(e) => setRetroDue(e.target.value)}
+                    disabled={busy}
+                    placeholder="Срок (например: Спринт 2)"
+                    className="rounded border border-slate-300 px-2 py-1 text-xs"
+                  />
+                </div>
+                <input
+                  aria-label="Признак эффекта"
+                  value={retroSignal}
+                  onChange={(e) => setRetroSignal(e.target.value)}
+                  disabled={busy}
+                  placeholder="Признак эффекта (как проверим на следующем Retro?)"
+                  className="w-full rounded border border-slate-300 px-2 py-1 text-xs"
+                />
+                <button
+                  type="submit"
+                  disabled={busy || !retroAction.trim()}
+                  className="rounded bg-violet-600 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+                >
+                  Сохранить улучшение
+                </button>
+              </form>
+            )}
+
+            {retroItems.length === 0 ? (
+              <p className="text-[11px] text-slate-500">
+                Пока нет сохранённых улучшений. Зафиксируйте 1–2 action items по итогам Retro, чтобы проверить их эффект в следующем спринте.
+              </p>
+            ) : (
+              <ul className="space-y-2">
+                {retroItems.map((item) => (
+                  <li
+                    key={item.id}
+                    className="rounded border border-slate-200 bg-white p-2"
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <p className="font-medium text-slate-800">{item.action}</p>
+                      <span className="shrink-0 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] text-slate-500">
+                        Спринт {item.sprint_number}
+                      </span>
+                    </div>
+                    <p className="mt-0.5 text-[11px] text-slate-500">
+                      {[
+                        item.owner || 'без владельца',
+                        item.due_date ? `до ${item.due_date}` : '',
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
+                    </p>
+                    {item.effect_signal && (
+                      <p className="mt-0.5 text-[11px] text-slate-600">
+                        <span className="text-slate-400">Признак: </span>
+                        {item.effect_signal}
+                      </p>
+                    )}
+                    {item.outcome_note && editingNoteId !== item.id && (
+                      <p className="mt-1 rounded bg-emerald-50 px-1.5 py-1 text-[11px] text-emerald-900">
+                        Итог: {item.outcome_note}
+                      </p>
+                    )}
+                    {onUpdateRetroAction && (
+                      <div className="mt-1.5 flex flex-wrap items-center gap-1.5">
+                        <select
+                          aria-label={`Статус улучшения ${item.action}`}
+                          value={item.status}
+                          disabled={busy}
+                          onChange={(e) =>
+                            void onUpdateRetroAction(item.id, {
+                              status: e.target.value as RetroActionItem['status'],
+                            })
+                          }
+                          className="rounded border border-slate-200 bg-slate-50 px-1.5 py-0.5 text-[11px]"
+                        >
+                          {Object.entries(RETRO_STATUS_LABELS).map(([k, label]) => (
+                            <option key={k} value={k}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            setEditingNoteId(item.id)
+                            setNoteDraft(item.outcome_note)
+                          }}
+                          className="text-[11px] text-indigo-600 hover:underline disabled:opacity-40"
+                        >
+                          {item.outcome_note ? 'Изменить итог' : '+ Итог проверки'}
+                        </button>
+                      </div>
+                    )}
+                    {editingNoteId === item.id && onUpdateRetroAction && (
+                      <div className="mt-1.5 flex gap-1">
+                        <input
+                          aria-label="Итог проверки улучшения"
+                          value={noteDraft}
+                          onChange={(e) => setNoteDraft(e.target.value)}
+                          disabled={busy}
+                          placeholder="Что сработало на практике?"
+                          className="flex-1 rounded border border-slate-300 px-1.5 py-0.5 text-[11px]"
+                        />
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => {
+                            void onUpdateRetroAction(item.id, { outcome_note: noteDraft.trim() })
+                            setEditingNoteId(null)
+                          }}
+                          className="rounded bg-indigo-600 px-2 py-0.5 text-[11px] text-white"
+                        >
+                          Ок
+                        </button>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
 
         {unownedAgent.length > 0 && (
           <div className="rounded-lg border border-amber-200 bg-amber-50 p-2.5 text-xs text-amber-900">

@@ -1,5 +1,23 @@
 // Моки для работы без бэкенда: VITE_USE_MOCKS=true в frontend/.env
-import type { ChatRequest, ChatResponse, Message, Project, ProjectCreate, ProjectSummary, Stage, ResearchSource, ChangeSet } from './types'
+import type {
+  BacklogArtifact,
+  Ceremony,
+  CeremonySession,
+  ChangeSet,
+  ChatRequest,
+  ChatResponse,
+  Message,
+  Project,
+  ProjectCreate,
+  ProjectMetrics,
+  ProjectSummary,
+  ResearchSource,
+  RetroActionItem,
+  SprintArtifact,
+  SprintCloseResponse,
+  SprintRecordSummary,
+  Stage,
+} from './types'
 
 const STAGES: Omit<Stage, 'status'>[] = [
   { key: 'ikr', title: 'ИКР', substeps: [] },
@@ -142,7 +160,61 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
 
 const projects = new Map<number, Project & { furthest: number }>()
 const messages: (Message & { project_id: number })[] = []
+const sprintHistory = new Map<number, SprintRecordSummary[]>()
+const retroStore = new Map<number, RetroActionItem[]>()
+const sessionStore = new Map<string, CeremonySession[]>()
 let nextId = 1
+
+function buildMockMetrics(id: number): ProjectMetrics {
+  const p = projects.get(id)
+  const backlog = (p?.artifacts.backlog as Partial<BacklogArtifact> | undefined)?.items ?? []
+  const sprint = p?.artifacts.sprint as Partial<SprintArtifact> | undefined
+  const byId = new Map(backlog.map((i) => [i.id, i]))
+  const sprintItems = (sprint?.item_ids ?? []).map((x) => byId.get(x)).filter((x): x is NonNullable<typeof x> => Boolean(x))
+  const sprints = sprintHistory.get(id) ?? []
+  const actions = retroStore.get(id) ?? []
+  const est = sprintItems.filter((i) => typeof i.estimate === 'number')
+  const today = new Date().toISOString().slice(0, 10)
+  const done = sprintItems.filter((i) => i.status === 'done').length
+  return {
+    current_sprint_number: sprints.length + 1,
+    current_sprint: {
+      goal: sprint?.goal ?? '',
+      total: sprintItems.length,
+      todo: sprintItems.filter((i) => i.status === 'todo').length,
+      doing: sprintItems.filter((i) => i.status === 'doing').length,
+      done,
+      human_count: sprintItems.filter((i) => i.executor !== 'agent').length,
+      agent_count: sprintItems.filter((i) => i.executor === 'agent').length,
+      unowned_agent_ids: sprintItems.filter((i) => i.executor === 'agent' && !i.assignee.trim()).map((i) => i.id),
+      has_estimates: est.length > 0,
+      done_estimate: est.filter((i) => i.status === 'done').reduce((s, i) => s + (i.estimate ?? 0), 0),
+      total_estimate: est.reduce((s, i) => s + (i.estimate ?? 0), 0),
+    },
+    cycle_time: {
+      completed_samples: [],
+      median_hours: null,
+      in_progress_ages: [],
+      note: 'В mock-режиме история статусов не отслеживается — подключите бэкенд.',
+    },
+    burndown: {
+      points: sprintItems.length ? [{ date: today, remaining_tasks: sprintItems.length - done, done_tasks: done, total_tasks: sprintItems.length }] : [],
+      has_enough_days: false,
+      note: 'Собран срез за 1 день (мок).',
+    },
+    velocity: {
+      sprints,
+      trend_ready: sprints.length >= 2,
+      note: sprints.length >= 2 ? `Завершено спринтов: ${sprints.length}` : 'На одном спринте тренда нет.',
+    },
+    retro_actions: {
+      open_count: actions.filter((a) => a.status === 'open').length,
+      done_count: actions.filter((a) => a.status === 'done').length,
+      items: actions,
+    },
+    status_events_count: 0,
+  }
+}
 
 const delay = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 300))
 const indexOf = (key: string) => STAGES.findIndex((s) => s.key === key)
@@ -215,7 +287,9 @@ export const mockApi = {
   chat: (id: number, data: ChatRequest) => {
     const p = projects.get(id)!
     const stage = data.ceremony ?? p.stage
-    const substep = data.ceremony ? null : p.substep
+    const substep = data.ceremony
+      ? (data.session_id !== undefined ? `s${data.session_id}` : null)
+      : p.substep
     const reply = data.ceremony
       ? `Разбираем церемонию **${data.ceremony.toUpperCase()}**: какой главный блокер или итог зафиксируем на ближайший шаг?\n\n_(мок: «${data.message}»)_`
       : data.mode === 'teach'
@@ -273,5 +347,82 @@ export const mockApi = {
   gotoStage: (id: number, stage: string, substep?: string | null) => {
     moveTo(id, indexOf(stage), substep)
     return delay(snapshot(id))
+  },
+
+  getMetrics: (id: number): Promise<ProjectMetrics> => delay(buildMockMetrics(id)),
+
+  closeSprint: (id: number, body: { estimate_unit?: string; carry_over_unfinished?: boolean }): Promise<SprintCloseResponse> => {
+    const p = projects.get(id)
+    if (!p) return Promise.reject(new Error('Проект не найден'))
+    const m = buildMockMetrics(id)
+    const closed: SprintRecordSummary = {
+      id: nextId++,
+      number: m.current_sprint_number,
+      goal: m.current_sprint.goal,
+      estimate_unit: body.estimate_unit ?? '',
+      planned_count: m.current_sprint.total,
+      completed_count: m.current_sprint.done,
+      planned_estimate: m.current_sprint.has_estimates ? m.current_sprint.total_estimate : null,
+      completed_estimate: m.current_sprint.has_estimates ? m.current_sprint.done_estimate : null,
+      human_completed: 0,
+      agent_completed: 0,
+      closed_at: new Date().toISOString(),
+    }
+    sprintHistory.set(id, [...(sprintHistory.get(id) ?? []), closed])
+    const backlog = (p.artifacts.backlog as Partial<BacklogArtifact> | undefined)?.items ?? []
+    const unfinished = backlog.filter((i) => i.status !== 'done').map((i) => i.id)
+    p.artifacts = {
+      ...p.artifacts,
+      sprint: { goal: '', item_ids: body.carry_over_unfinished ? unfinished : [] },
+    }
+    return delay({ closed, project: snapshot(id), metrics: buildMockMetrics(id) })
+  },
+
+  getRetroActions: (id: number): Promise<RetroActionItem[]> => delay(retroStore.get(id) ?? []),
+
+  addRetroAction: (
+    id: number,
+    data: { action: string; owner?: string; due_date?: string; effect_signal?: string; sprint_number?: number },
+  ): Promise<RetroActionItem> => {
+    const item: RetroActionItem = {
+      id: nextId++,
+      sprint_number: data.sprint_number ?? (sprintHistory.get(id)?.length ?? 0) + 1,
+      action: data.action,
+      owner: data.owner ?? '',
+      due_date: data.due_date ?? '',
+      effect_signal: data.effect_signal ?? '',
+      status: 'open',
+      outcome_note: '',
+      created_at: new Date().toISOString(),
+    }
+    retroStore.set(id, [item, ...(retroStore.get(id) ?? [])])
+    return delay(item)
+  },
+
+  updateRetroAction: (
+    id: number,
+    actionId: number,
+    patch: Partial<Pick<RetroActionItem, 'status' | 'outcome_note' | 'owner' | 'due_date' | 'effect_signal'>>,
+  ): Promise<RetroActionItem> => {
+    const list = retroStore.get(id) ?? []
+    const updated = list.map((a) => (a.id === actionId ? { ...a, ...patch } : a))
+    retroStore.set(id, updated)
+    const found = updated.find((a) => a.id === actionId)
+    return found ? delay(found) : Promise.reject(new Error('Улучшение Retro не найдено'))
+  },
+
+  getCeremonySessions: (id: number, ceremony: Ceremony): Promise<CeremonySession[]> =>
+    delay(sessionStore.get(`${id}:${ceremony}`) ?? []),
+
+  createCeremonySession: (id: number, ceremony: Ceremony, title = ''): Promise<CeremonySession> => {
+    const key = `${id}:${ceremony}`
+    const created: CeremonySession = {
+      id: nextId++,
+      ceremony,
+      title: title || `${ceremony.toUpperCase()} · новая встреча`,
+      created_at: new Date().toISOString(),
+    }
+    sessionStore.set(key, [created, ...(sessionStore.get(key) ?? [])])
+    return delay(created)
   },
 }

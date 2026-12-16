@@ -57,6 +57,39 @@ def format_team_metrics(ctx: ProjectContext) -> str:
     if member_lines:
         lines.append("- Распределение по участникам:")
         lines.extend(member_lines)
+
+    if ctx.metrics:
+        ct = ctx.metrics.get("cycle_time") or {}
+        bd = ctx.metrics.get("burndown") or {}
+        vel = ctx.metrics.get("velocity") or {}
+        retro = ctx.metrics.get("retro_actions") or {}
+
+        lines.append(f"- Cycle time: {ct.get('note', 'нет данных')}")
+        if ct.get("in_progress_ages"):
+            ages = ", ".join(f"{x['item_id']} ({x['hours']} ч)" for x in ct["in_progress_ages"])
+            lines.append(f"  - Незавершённые задачи в работе: {ages}")
+        lines.append(f"- Burndown: {bd.get('note', 'нет данных')}")
+        lines.append(f"- Velocity по прошлым спринтам: {vel.get('note', 'нет данных')}")
+        for s in (vel.get("sprints") or [])[-3:]:
+            unit = f" {s['estimate_unit']}" if s.get("estimate_unit") else ""
+            est = (
+                f", оценка Done: {s['completed_estimate']}/{s['planned_estimate']}{unit}"
+                if s.get("planned_estimate") is not None
+                else ""
+            )
+            lines.append(
+                f"  - Спринт {s['number']}: выполнено {s['completed_count']}/{s['planned_count']} задач"
+                f" (Человек={s['human_completed']}, ИИ-агент={s['agent_completed']}{est})"
+            )
+        open_actions = [a for a in (retro.get("items") or []) if a.get("status") == "open"]
+        if open_actions:
+            lines.append(f"- Открытые улучшения (action items) с прошлых Retro ({len(open_actions)} шт. — проверьте их итог!):")
+            for a in open_actions[:5]:
+                owner = a.get("owner") or "без владельца"
+                due = f", срок: {a['due_date']}" if a.get("due_date") else ""
+                sig = f", признак: {a['effect_signal']}" if a.get("effect_signal") else ""
+                lines.append(f"  - [Спринт {a['sprint_number']}] {a['action']} ({owner}{due}{sig})")
+
     return "\n".join(lines)
 
 
