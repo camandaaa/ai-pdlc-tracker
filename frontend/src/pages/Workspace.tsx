@@ -507,6 +507,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                 onUpdate={(patch) => updateArtifact(patch)}
                 onUpdateOther={(type, patch) => updateArtifact(patch, type)}
                 onOpenChanges={() => setPanel('changes')}
+                onQuickPrompt={(text) => void send(text)}
               />
             )}
           </div>

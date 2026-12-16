@@ -14,7 +14,15 @@ const CRITERIA: { key: keyof GoalCriteria; letter: string; title: string }[] = [
   },
 ]
 
-export function GoalsView({ artifact }: { artifact: Partial<GoalsArtifact> }) {
+export function GoalsView({
+  artifact,
+  busy = false,
+  onQuickPrompt,
+}: {
+  artifact: Partial<GoalsArtifact>
+  busy?: boolean
+  onQuickPrompt?: (text: string) => void
+}) {
   const goals = artifact.goals ?? []
   if (goals.length === 0) {
     return (
@@ -24,14 +32,37 @@ export function GoalsView({ artifact }: { artifact: Partial<GoalsArtifact> }) {
     )
   }
 
+  const hasUnassessed = goals.some(
+    (g) => !g.assessment || Object.keys(g.assessment).length === 0,
+  )
+
   return (
     <div>
       <p className="mb-3 text-xs text-slate-500">
         Оценка ИИ. Зелёная отметка означает обоснованность формулировки, а не
         достижение цели.
       </p>
+      {hasUnassessed && onQuickPrompt && (
+        <div className="mb-3 rounded-lg border border-indigo-200 bg-indigo-50 p-2.5 text-xs text-indigo-900">
+          <p>Часть целей ещё не прошла независимую проверку SMARTER.</p>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() =>
+              onQuickPrompt(
+                'Проверь текущие цели проекта по всем 7 критериям SMARTER с основаниями.',
+              )
+            }
+            className="mt-2 rounded bg-indigo-600 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+          >
+            Проверить цели по SMARTER
+          </button>
+        </div>
+      )}
       <ol className="space-y-4">
         {goals.map((goal, i) => {
+          const assessed =
+            Boolean(goal.assessment) && Object.keys(goal.assessment!).length > 0
           const passed = CRITERIA.filter(
             (c) =>
               goal.assessment?.[c.key]?.status === 'pass' &&
@@ -63,6 +94,11 @@ export function GoalsView({ artifact }: { artifact: Partial<GoalsArtifact> }) {
                   {passed}/7
                 </span>
               </div>
+              {!assessed && (
+                <p className="mt-1.5 text-[11px] text-slate-500">
+                  Ожидает проверки SMARTER в чате
+                </p>
+              )}
               <details className="mt-2 text-xs">
                 <summary className="cursor-pointer">
                   Основания по критериям

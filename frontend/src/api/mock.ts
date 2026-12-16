@@ -142,7 +142,6 @@ const SAMPLE_ARTIFACTS: Record<string, Record<string, unknown>> = {
 
 const projects = new Map<number, Project & { furthest: number }>()
 const messages: (Message & { project_id: number })[] = []
-const artifacts = new Map<string, unknown>()
 let nextId = 1
 
 const delay = <T>(value: T) => new Promise<T>((resolve) => setTimeout(() => resolve(value), 300))
@@ -217,17 +216,25 @@ export const mockApi = {
     const p = projects.get(id)!
     const stage = data.ceremony ?? p.stage
     const substep = data.ceremony ? null : p.substep
-    const reply =
-      data.mode === 'teach'
+    const reply = data.ceremony
+      ? `Разбираем церемонию **${data.ceremony.toUpperCase()}**: какой главный блокер или итог зафиксируем на ближайший шаг?\n\n_(мок: «${data.message}»)_`
+      : data.mode === 'teach'
         ? `Хороший старт. А **для кого** именно это проблема и в какой ситуации она возникает?\n\n_(мок: «${data.message}»)_`
         : `Вот черновик:\n\n- **Проблема:** …\n- **ИКР:** …\n\nЧто бы вы поменяли?\n\n_(мок: «${data.message}»)_`
     messages.push(
       { project_id: id, id: nextId++, stage, substep, role: 'user', content: data.message, hint_level: 0 },
       { project_id: id, id: nextId++, stage, substep, role: 'assistant', content: reply, hint_level: 1 },
     )
-    const artifact = SAMPLE_ARTIFACTS[stage] ?? null
+    const artifact = data.ceremony ? null : (SAMPLE_ARTIFACTS[stage] ?? null)
     if (artifact) p.artifacts = { ...p.artifacts, [stage]: artifact }
-    const res: ChatResponse = { reply, stage, substep, artifact, ready_for_next: true, hint_level: 1 }
+    const res: ChatResponse = {
+      reply,
+      stage,
+      substep,
+      artifact,
+      ready_for_next: !data.ceremony,
+      hint_level: 1,
+    }
     return delay(res)
   },
 
@@ -235,11 +242,21 @@ export const mockApi = {
     return delay(messages.filter((m) => m.project_id === id && m.stage === stage && m.substep === substep))
   },
 
-  getArtifact: <T>(id: number, type: string) => delay((artifacts.get(`${id}:${type}`) ?? {}) as T),
+  getArtifact: <T>(id: number, type: string) => {
+    const p = projects.get(id)
+    return delay(((p?.artifacts[type] ?? {}) as T))
+  },
 
   putArtifact: <T>(id: number, type: string, data: T) => {
-    artifacts.set(`${id}:${type}`, data)
-    return delay(data)
+    const p = projects.get(id)
+    if (!p) return Promise.reject(new Error('Проект не найден'))
+    const prev = (p.artifacts[type] && typeof p.artifacts[type] === 'object' ? p.artifacts[type] : {}) as Record<string, unknown>
+    const merged =
+      data && typeof data === 'object' && !Array.isArray(data)
+        ? { ...prev, ...(data as Record<string, unknown>) }
+        : data
+    p.artifacts = { ...p.artifacts, [type]: merged }
+    return delay(merged as T)
   },
 
   nextStage: (id: number) => {
