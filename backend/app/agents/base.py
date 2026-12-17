@@ -123,7 +123,8 @@ class BaseAgent:
     def system_prompt(self, ctx: ProjectContext, mode: Mode) -> str:
         parts = [load_prompt("_common.md"), self.scope_block(), load_knowledge("00-coaching.md"), load_prompt(self.prompt_file)]
         parts += [k for k in map(load_knowledge, self.knowledge_files) if k]
-        parts.append(load_prompt(f"modes/{mode}.md"))
+        if self.can_save:
+            parts.append(load_prompt(f"modes/{mode}.md"))
         parts.append(self.context_block(ctx))
         parts.append(self.output_block(ctx))
         return "\n\n---\n\n".join(parts)

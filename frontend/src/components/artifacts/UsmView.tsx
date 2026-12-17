@@ -148,6 +148,14 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
   const mvpRelease = artifact.mvp_release ?? 1
 
   const [expanded, setExpanded] = useState(false)
+  useEffect(() => {
+    if (!expanded) return
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setExpanded(false)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [expanded])
   const [addingActivity, setAddingActivity] = useState(false)
   const [newActivityTitle, setNewActivityTitle] = useState('')
   const [newFirstStepTitle, setNewFirstStepTitle] = useState('')

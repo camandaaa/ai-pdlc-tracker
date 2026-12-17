@@ -181,23 +181,31 @@ export function TeamProgressPanel({
   async function changeTaskStatus(id: string, status: BacklogItem['status']) {
     if (!onUpdateOther) return
     const next = backlog.map((item) => (item.id === id ? { ...item, status } : item))
-    await onUpdateOther('backlog', { items: next })
+    try {
+      await onUpdateOther('backlog', { items: next })
+    } catch {
+      // Ошибка отображается в Workspace
+    }
   }
 
   async function submitRetroAction(e: FormEvent) {
     e.preventDefault()
     if (!onAddRetroAction || !retroAction.trim()) return
-    await onAddRetroAction({
-      action: retroAction.trim(),
-      owner: retroOwner.trim(),
-      due_date: retroDue.trim(),
-      effect_signal: retroSignal.trim(),
-    })
-    setRetroAction('')
-    setRetroOwner('')
-    setRetroDue('')
-    setRetroSignal('')
-    setAddingRetro(false)
+    try {
+      await onAddRetroAction({
+        action: retroAction.trim(),
+        owner: retroOwner.trim(),
+        due_date: retroDue.trim(),
+        effect_signal: retroSignal.trim(),
+      })
+      setRetroAction('')
+      setRetroOwner('')
+      setRetroDue('')
+      setRetroSignal('')
+      setAddingRetro(false)
+    } catch {
+      // Ошибка отображается в Workspace, форма остаётся открытой
+    }
   }
 
   return (
@@ -585,7 +593,7 @@ export function TeamProgressPanel({
                           onChange={(e) =>
                             void onUpdateRetroAction(item.id, {
                               status: e.target.value as RetroActionItem['status'],
-                            })
+                            }).catch(() => {})
                           }
                           className="rounded border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-sm"
                         >
@@ -621,13 +629,25 @@ export function TeamProgressPanel({
                         <button
                           type="button"
                           disabled={busy}
-                          onClick={() => {
-                            void onUpdateRetroAction(item.id, { outcome_note: noteDraft.trim() })
-                            setEditingNoteId(null)
+                          onClick={async () => {
+                            try {
+                              await onUpdateRetroAction(item.id, { outcome_note: noteDraft.trim() })
+                              setEditingNoteId(null)
+                            } catch {
+                              // Ошибка отображается в Workspace
+                            }
                           }}
-                          className="rounded bg-indigo-600 px-2.5 py-1.5 text-sm text-white"
+                          className="rounded bg-indigo-600 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-700"
                         >
                           Ок
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busy}
+                          onClick={() => setEditingNoteId(null)}
+                          className="rounded border border-slate-300 bg-white px-2 py-1.5 text-sm text-slate-600 hover:bg-slate-50"
+                        >
+                          Отмена
                         </button>
                       </div>
                     )}

@@ -61,7 +61,11 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
   async function patchItem(id: string, change: Partial<BacklogItem>) {
     if (!onUpdate) return
     const next = items.map((item) => (item.id === id ? { ...item, ...change } : item))
-    await onUpdate({ items: next })
+    try {
+      await onUpdate({ items: next })
+    } catch {
+      // Ошибка отображается в Workspace
+    }
   }
 
   async function addItem(e: FormEvent<HTMLFormElement>) {
@@ -83,10 +87,14 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
       executor_reason: '',
       status: 'todo',
     }
-    await onUpdate({ items: [...items, created] })
-    setNewTitle('')
-    setNewReason('')
-    setAdding(false)
+    try {
+      await onUpdate({ items: [...items, created] })
+      setNewTitle('')
+      setNewReason('')
+      setAdding(false)
+    } catch {
+      // Ошибка отображается в Workspace, форма сохраняет введённые поля
+    }
   }
 
   const activeItems = items.filter((item) => item.priority !== 'wont')
@@ -157,7 +165,7 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
           />
           <TaskFields busy={busy} />
           <select aria-label="Ответственный за новую задачу" name="owner" disabled={busy}
-            className="w-full rounded border border-slate-300 bg-white">
+            className="w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm">
             <option value="">Без ответственного</option>
             {members.map((m) => <option key={m.id} value={m.id}>{m.name} · {m.role}</option>)}
           </select>
@@ -244,7 +252,13 @@ export function BacklogView({ artifact, members = [], busy = false, onUpdate }: 
                         void patchItem(item.id, taskFields(new FormData(e.currentTarget)))
                       }}>
                       <TaskFields item={item} busy={busy} />
-                      <button disabled={busy} className="rounded bg-indigo-600 text-white disabled:opacity-50">Сохранить описание</button>
+                      <button
+                        type="submit"
+                        disabled={busy}
+                        className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+                      >
+                        Сохранить описание
+                      </button>
                     </form>
                   </details>
                 )}

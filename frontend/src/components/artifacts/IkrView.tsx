@@ -28,8 +28,12 @@ export function IkrView({ artifact, busy = false, onUpdate }: Props) {
 
   async function save() {
     if (!onUpdate) return
-    await onUpdate(draft)
-    setEditing(false)
+    try {
+      await onUpdate(draft)
+      setEditing(false)
+    } catch {
+      // Ошибка отображается в Workspace, черновик остаётся открытым
+    }
   }
 
   if (editing) {

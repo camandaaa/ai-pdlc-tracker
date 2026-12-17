@@ -79,12 +79,17 @@ def _validate_sprint(data: dict) -> None:
         raise ArtifactError("ID задач в спринте должны быть непустыми и уникальными")
 
 
-def validate_sprint_against_backlog(sprint_data: dict, backlog_data: dict | None) -> None:
+def validate_sprint_against_backlog(
+    sprint_data: dict,
+    backlog_data: dict | None,
+    current_sprint_data: dict | None = None,
+) -> None:
     item_ids = sprint_data.get("item_ids", [])
     if not item_ids:
         return
     backlog_items = (backlog_data or {}).get("items", [])
     by_id = {item["id"]: item for item in backlog_items if item.get("id")}
+    previous_ids = set((current_sprint_data or {}).get("item_ids", []))
     for item_id in item_ids:
         item = by_id.get(item_id)
         if item is None:
@@ -94,6 +99,10 @@ def validate_sprint_against_backlog(sprint_data: dict, backlog_data: dict | None
         if item.get("priority") == "wont":
             raise ArtifactError(
                 f"Задача «{item_id}» имеет приоритет wont и не должна попадать в спринт."
+            )
+        if item.get("status") == "done" and item_id not in previous_ids:
+            raise ArtifactError(
+                f"Задача «{item_id}» уже выполнена (done) и не должна добавляться в новый спринт."
             )
 
 
@@ -132,6 +141,61 @@ def _coerce_patch(type_: str, patch: dict) -> dict:
     return coerce(ARTIFACT_SCHEMAS[type_], patch)
 
 
+def _fill_existing_usm_fields(current: dict, patch_activities: list) -> list:
+    """Fill omitted title/release on existing USM activities, steps, and stories matched by id."""
+    old_activities = {a["id"]: a for a in current.get("activities", []) if isinstance(a, dict) and a.get("id")}
+    old_steps = {
+        s["id"]: s
+        for a in old_activities.values()
+        for s in a.get("steps", [])
+        if isinstance(s, dict) and s.get("id")
+    }
+    old_stories = {
+        st["id"]: st
+        for s in old_steps.values()
+        for st in s.get("stories", [])
+        if isinstance(st, dict) and st.get("id")
+    }
+    merged_activities = []
+    for act in patch_activities:
+        if not isinstance(act, dict):
+            merged_activities.append(act)
+            continue
+        act_copy = deepcopy(act)
+        old_act = old_activities.get(act_copy.get("id"))
+        if old_act and "title" not in act_copy:
+            act_copy["title"] = old_act.get("title", "")
+        if isinstance(act_copy.get("steps"), list):
+            new_steps = []
+            for step in act_copy["steps"]:
+                if not isinstance(step, dict):
+                    new_steps.append(step)
+                    continue
+                step_copy = deepcopy(step)
+                old_step = old_steps.get(step_copy.get("id"))
+                if old_step and "title" not in step_copy:
+                    step_copy["title"] = old_step.get("title", "")
+                if isinstance(step_copy.get("stories"), list):
+                    new_stories = []
+                    for story in step_copy["stories"]:
+                        if not isinstance(story, dict):
+                            new_stories.append(story)
+                            continue
+                        story_copy = deepcopy(story)
+                        old_story = old_stories.get(story_copy.get("id"))
+                        if old_story:
+                            if "title" not in story_copy:
+                                story_copy["title"] = old_story.get("title", "")
+                            if "release" not in story_copy:
+                                story_copy["release"] = old_story.get("release", 1)
+                        new_stories.append(story_copy)
+                    step_copy["stories"] = new_stories
+                new_steps.append(step_copy)
+            act_copy["steps"] = new_steps
+        merged_activities.append(act_copy)
+    return merged_activities
+
+
 def update(type_: str, current: dict, patch: dict, *, from_agent: bool = False) -> dict:
     """Omitted object fields survive. Existing collection entries cannot silently disappear."""
     schema = ARTIFACT_SCHEMAS[type_]
@@ -156,6 +220,8 @@ def update(type_: str, current: dict, patch: dict, *, from_agent: bool = False) 
             if not set(old_by_id).issubset(ids):
                 raise ArtifactError("Нельзя молча удалить существующие цели или задачи. Сохраните их ID; ненужные задачи пометьте wont.")
             result[collection] = [merge_objects(old_by_id.get(x.get("id"), {}), x) for x in incoming]
+    if type_ == "usm" and isinstance(patch.get("activities"), list):
+        result["activities"] = _fill_existing_usm_fields(current, patch["activities"])
     normalized = normalize(type_, result)
     if type_ == "research" and "insights" in patch:
         def key(item):

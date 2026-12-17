@@ -80,3 +80,64 @@ it('refreshes project only after explicit acceptance and offers undo', async () 
   expect(await screen.findByText('Отменить применение')).toBeTruthy()
   expect(api.changeAction).toHaveBeenCalledWith(1, 1, 'apply')
 })
+
+it('renders USM steps/stories and backlog acceptance criteria in diff preview', async () => {
+  vi.mocked(api.getChanges).mockResolvedValue([
+    {
+      id: 2,
+      status: 'pending',
+      summary: 'Обновить USM и бэклог',
+      base_revision: 4,
+      changes: [
+        {
+          artifact_type: 'usm',
+          before: { activities: [] },
+          after: {
+            activities: [
+              {
+                id: 'a1',
+                title: 'Бронирование',
+                steps: [
+                  {
+                    id: 's1',
+                    title: 'Оформляет заявку',
+                    stories: [{ id: 'st4', title: 'Групповая заявка', release: 1 }],
+                  },
+                ],
+              },
+            ],
+          },
+          reason: 'По интервью',
+          citations: [{ source_id: 1, quote: 'Бронирую для группы' }],
+        },
+        {
+          artifact_type: 'backlog',
+          before: { items: [] },
+          after: {
+            items: [
+              {
+                id: 'b2',
+                title: 'Групповая заявка',
+                acceptance_criteria: ['Староста отправляет одну заявку'],
+              },
+            ],
+          },
+          reason: 'Новая задача',
+          citations: [{ source_id: 1, quote: 'Бронирую для группы' }],
+        },
+      ],
+    },
+  ])
+  render(
+    <ProjectChanges
+      projectId={1}
+      busy={false}
+      onBusy={vi.fn()}
+      onUpdated={vi.fn()}
+    />,
+  )
+  expect(await screen.findByText('Оформляет заявку')).toBeTruthy()
+  expect(screen.getAllByText(/Групповая заявка/)).toHaveLength(2)
+  expect(screen.getByText('Релиз 1')).toBeTruthy()
+  expect(screen.getByText(/Староста отправляет одну заявку/)).toBeTruthy()
+})

@@ -1,4 +1,4 @@
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import type { Member, MemberInput } from '../api/types'
 
 interface Props {
@@ -21,13 +21,25 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
     setRows((list) => list.map((row, j) => (j === i ? { ...row, ...patch } : row)))
   }
 
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !busy) onClose()
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [busy, onClose])
+
   async function submit(e: FormEvent) {
     e.preventDefault()
     const cleaned = rows
       .filter((r) => r.name.trim())
       .map((r) => ({ ...r, name: r.name.trim(), role: r.role.trim() }))
-    await onSave(cleaned)
-    onClose()
+    try {
+      await onSave(cleaned)
+      onClose()
+    } catch {
+      // Ошибка отображается в Workspace, модалка остаётся открытой
+    }
   }
 
   return (
@@ -35,6 +47,9 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
       role="dialog"
       aria-modal="true"
       aria-label="Состав команды"
+      onClick={(e) => {
+        if (e.target === e.currentTarget && !busy) onClose()
+      }}
       className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4"
     >
       <div className="w-full max-w-lg rounded-xl bg-white p-6 shadow-xl">

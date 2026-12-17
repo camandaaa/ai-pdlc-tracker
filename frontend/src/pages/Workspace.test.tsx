@@ -224,5 +224,10 @@ describe('Workspace request isolation', () => {
     expect(screen.queryByRole('separator', { name: 'Изменить высоту панели задач и чата' })).toBeNull()
     fireEvent.click(screen.getByLabelText('Показать панель задач'))
     expect(await screen.findByRole('separator', { name: 'Изменить высоту панели задач и чата' })).toBeTruthy()
+
+    // Empty unlocked stage 'Цели' must show honest empty icon '○', not '✅'
+    const goalsBtn = screen.getByRole('button', { name: /Цели/ })
+    expect(goalsBtn.textContent).toContain('○')
+    expect(goalsBtn.textContent).not.toContain('✅')
   })
 })

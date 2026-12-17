@@ -11,7 +11,7 @@ import type {
   RetroActionItem,
 } from '../api/types'
 import { ArtifactPanel } from '../components/artifacts/ArtifactPanel'
-import { Chat, type ChatMessage } from '../components/Chat'
+import { Chat, type ChatMessage, type ChatStarter } from '../components/Chat'
 import { ModeToggle } from '../components/ModeToggle'
 import { ProjectChanges } from '../components/ProjectChanges'
 import { StageSidebar } from '../components/StageSidebar'
@@ -55,6 +55,72 @@ const CEREMONY_TITLES: Record<Ceremony, string> = {
   retro: 'Retro · Анализ и улучшения',
 }
 
+const STAGE_GUIDES: Record<string, { hint: string; starters: ChatStarter[] }> = {
+  ikr: {
+    hint: 'ИКР (Идеальный конечный результат): сначала сформулируйте реальную проблему и желаемый эффект без решения, а затем — амбициозную идею продукта.',
+    starters: [
+      { label: 'Помочь сформулировать проблему и ИКР', prompt: 'Помоги нашей команде сформулировать проблему и ИКР. С чего лучше начать?' },
+      { label: 'Проверить наш черновик идеи', prompt: 'У нас есть сырая идея — помоги разобрать, в чём проблема и какой здесь ИКР.' },
+    ],
+  },
+  goals: {
+    hint: 'Цели SMARTER: сформулируйте минимум 2 измеримые цели проекта и проверьте их по 7 критериям с основаниями.',
+    starters: [
+      { label: 'Помочь составить цели SMARTER', prompt: 'Помоги сформулировать 2 измеримые цели проекта по SMARTER на основе нашего ИКР.' },
+      { label: 'Проверить текущие цели', prompt: 'Проверь текущие цели проекта по всем 7 критериям SMARTER с основаниями.' },
+    ],
+  },
+  canvas: {
+    hint: 'Canvas проекта: соберите на одном экране аудиторию, проблему, альтернативы, ценность, решение, метрики и ключевые риски.',
+    starters: [
+      { label: 'Заполнить Canvas по шагам', prompt: 'Давай последовательно соберём 7 блоков Canvas на основе ИКР и целей.' },
+      { label: 'Проверить риски и допущения', prompt: 'Какие главные риски и непроверенные допущения нужно вынести в Canvas?' },
+    ],
+  },
+  'research:plan': {
+    hint: 'План исследования: зафиксируйте главные гипотезы, профиль респондентов, метод, сроки и правило принятия решения.',
+    starters: [
+      { label: 'Составить план исследования', prompt: 'Помоги составить план продуктового исследования: гипотезы, респонденты, метод и правило решения.' },
+    ],
+  },
+  'research:questions': {
+    hint: 'Вопросы интервью: проверьте сценарий на наводящие формулировки и сфокусируйтесь на реальном прошлом опыте пользователя.',
+    starters: [
+      { label: 'Помочь составить вопросы', prompt: 'Помоги составить 5–6 открытых вопросов про прошлый опыт респондента без наводящих формулировок.' },
+    ],
+  },
+  'research:respondent': {
+    hint: 'Тренажёр интервью: задайте респонденту первый открытый вопрос о его прошлом опыте. Помните — это учебная тренировка, не доказательство спроса.',
+    starters: [
+      { label: 'Начать учебное интервью', prompt: 'Привет! Расскажи, пожалуйста, про последний раз, когда ты сталкивался с этой задачей — как всё прошло?' },
+    ],
+  },
+  'research:synthesis': {
+    hint: 'Разбор результатов: добавьте реальные интервью через «Источники и пересмотр», затем извлеките выводы с дословными цитатами.',
+    starters: [
+      { label: 'Разобрать добавленные интервью', prompt: 'Разбери добавленные реальные источники и выдели ключевые наблюдения с дословными цитатами.' },
+    ],
+  },
+  usm: {
+    hint: 'User Story Map: разложите путь пользователя слева направо (активности → шаги → истории) и проведите сквозную линию MVP (Релиз 1).',
+    starters: [
+      { label: 'Собрать скелет и MVP-срез', prompt: 'Помоги построить User Story Map: активности, шаги пути пользователя и минимальный сквозной MVP.' },
+    ],
+  },
+  backlog: {
+    hint: 'Бэклог продукта: переведите MVP-истории в конкретные задачи с критериями приёмки, приоритетами MoSCoW и разделением «Человек / ИИ-агент».',
+    starters: [
+      { label: 'Собрать и приоритизировать бэклог', prompt: 'Помоги превратить наш MVP из USM в бэклог с MoSCoW, критериями приёмки и разделением human/agent.' },
+    ],
+  },
+  sprint: {
+    hint: 'Спринт с ИИ-агентами: задайте проверяемую цель спринта, сроки и ёмкость команды, выберите задачи и назначьте владельцев-ревьюеров.',
+    starters: [
+      { label: 'Спланировать спринт', prompt: 'Помоги сформулировать цель спринта, выбрать реалистичный объём задач и проверить роли ревьюеров для ИИ-агентов.' },
+    ],
+  },
+}
+
 const errorText = (e: unknown) =>
   e instanceof Error ? e.message : 'Что-то пошло не так'
 
@@ -82,6 +148,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   const [teamOpen, setTeamOpen] = useState(false)
   const [exporting, setExporting] = useState(false)
   const splitRef = useRef<HTMLDivElement>(null)
+  const sidePanelWrapperRef = useRef<HTMLDivElement>(null)
+  const sidebarRef = useRef<HTMLElement>(null)
   const [sidebarOpen, setSidebarOpen] = useState<boolean>(() => getSidebarOpen())
   const [sidebarWidth, setSidebarWidth] = useState<number>(() => getSidebarWidth())
   const [panelOpen, setPanelOpen] = useState<boolean>(() => getPanelOpen())
@@ -207,7 +275,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   function startSidebarResize(e: ReactMouseEvent<HTMLDivElement>) {
     e.preventDefault()
     const startX = e.clientX
-    const startW = sidebarWidth
+    const renderedW = sidebarRef.current?.getBoundingClientRect().width ?? 0
+    const startW = renderedW > 0 ? Math.round(renderedW) : sidebarWidth
     beginDrag(
       'sidebar',
       'col-resize',
@@ -224,7 +293,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   function startPanelWidthResize(e: ReactMouseEvent<HTMLDivElement>) {
     e.preventDefault()
     const startX = e.clientX
-    const startW = panelWidth
+    const renderedW = sidePanelWrapperRef.current?.getBoundingClientRect().width ?? 0
+    const startW = renderedW > 0 ? Math.round(renderedW) : panelWidth
     beginDrag(
       'panel-x',
       'col-resize',
@@ -242,7 +312,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   function startPanelHeightResize(e: ReactMouseEvent<HTMLDivElement>) {
     e.preventDefault()
     const startY = e.clientY
-    const startH = panelHeight
+    const renderedH = sidePanelWrapperRef.current?.getBoundingClientRect().height ?? 0
+    const startH = renderedH > 0 ? Math.round(renderedH) : panelHeight
     beginDrag(
       'panel-y',
       'row-resize',
@@ -473,6 +544,9 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             const fresh = await api.getProject(projectId).catch(() => null)
             if (mounted.current && fresh) setProject(fresh)
           }
+          if (res.stage === 'backlog' || res.stage === 'sprint') {
+            await refreshMetrics()
+          }
         }
       }
       return true
@@ -517,8 +591,8 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         if (mounted.current && fresh) setMetrics(fresh)
       }
     } catch (e) {
-      if (targetType === 'usm') throw e
-      if (mounted.current) setChatError(errorText(e))
+      if (targetType !== 'usm' && mounted.current) setChatError(errorText(e))
+      throw e
     } finally {
       if (mounted.current) lock(false)
     }
@@ -544,6 +618,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       }
     } catch (e) {
       if (mounted.current) setChatError(errorText(e))
+      throw e
     } finally {
       if (mounted.current) lock(false)
     }
@@ -580,6 +655,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       await refreshMetrics()
     } catch (e) {
       if (mounted.current) setChatError(errorText(e))
+      throw e
     } finally {
       if (mounted.current) lock(false)
     }
@@ -597,6 +673,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       await refreshMetrics()
     } catch (e) {
       if (mounted.current) setChatError(errorText(e))
+      throw e
     } finally {
       if (mounted.current) lock(false)
     }
@@ -611,6 +688,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       if (mounted.current) setProject(updated)
     } catch (e) {
       if (mounted.current) setChatError(errorText(e))
+      throw e
     } finally {
       if (mounted.current) lock(false)
     }
@@ -653,10 +731,11 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
 
   function openCeremony(ceremony: Ceremony) {
     if (busyRef.current) return
+    setPanel('chat')
+    if (ceremony === activeCeremony) return
     setActiveCeremony(ceremony)
     setActiveSessionId(null)
     setCeremonySessions([])
-    setPanel('chat')
   }
 
   if (loadError) {
@@ -717,6 +796,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
       {sidebarOpen && (
         <>
           <aside
+            ref={sidebarRef}
             style={{ width: `${sidebarWidth}px` }}
             className="flex max-w-[calc(100vw-320px)] shrink-0 flex-col bg-white p-4"
           >
@@ -872,7 +952,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                       : 'bg-indigo-50 font-medium text-indigo-700 hover:bg-indigo-100'
                   }`}
                 >
-                  {panelOpen ? 'Скрыть панель' : 'Панель задач'}
+                  {panelOpen ? 'Скрыть панель' : 'Показать панель'}
                 </button>
               </div>
             )}
@@ -883,7 +963,9 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             >
               {panel === 'chat' ? 'Источники и пересмотр' : 'Вернуться к чату'}
             </button>
-            <ModeToggle mode={mode} onChange={changeMode} />
+            {panel === 'chat' && !activeCeremony && project.substep !== 'respondent' && (
+              <ModeToggle mode={mode} onChange={changeMode} />
+            )}
             {!activeCeremony && !isLast && (
               <button
                 disabled={busy}
@@ -902,8 +984,36 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                 Дальше →
               </button>
             )}
+            {!activeCeremony && isLast && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => openCeremony('daily')}
+                className="rounded-lg border border-violet-300 bg-violet-50 px-3 py-1.5 text-sm font-medium whitespace-nowrap text-violet-800 hover:bg-violet-100 disabled:opacity-40"
+                title="Перейти к церемониям Daily / Demo / Retro и метрикам команды"
+              >
+                Церемонии →
+              </button>
+            )}
           </div>
         </header>
+
+        {panel === 'changes' && chatError && (
+          <div
+            role="alert"
+            className="mx-6 mt-3 flex items-start justify-between gap-2 rounded-lg border border-red-200 bg-red-50 px-4 py-2 text-sm text-red-700"
+          >
+            <span>{chatError}</span>
+            <button
+              type="button"
+              onClick={() => setChatError(null)}
+              aria-label="Скрыть ошибку"
+              className="shrink-0 rounded px-1.5 py-0.5 text-red-700 hover:bg-red-100"
+            >
+              ✕
+            </button>
+          </div>
+        )}
 
         {panel === 'changes' ? (
           <ProjectChanges
@@ -916,6 +1026,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                 setProject(p)
                 setReadyForNext(false)
               }
+              await refreshMetrics()
             }}
           />
         ) : (
@@ -928,6 +1039,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             {panelOpen && effectiveLayout === 'top' && (
               <>
                 <div
+                  ref={sidePanelWrapperRef}
                   style={{ height: `${panelHeight}px` }}
                   className="max-h-[calc(100%-160px)] min-w-0 shrink-0 overflow-hidden"
                 >
@@ -966,8 +1078,23 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                 disabled={busy || historyLoading || !historyReady.current}
                 loading={historyLoading}
                 error={chatError}
+                onDismissError={() => setChatError(null)}
                 onSend={send}
                 respondent={!activeCeremony && project.substep === 'respondent'}
+                emptyHint={
+                  activeCeremony
+                    ? undefined
+                    : STAGE_GUIDES[
+                        project.substep ? `${project.stage}:${project.substep}` : project.stage
+                      ]?.hint
+                }
+                starters={
+                  activeCeremony
+                    ? []
+                    : (STAGE_GUIDES[
+                        project.substep ? `${project.stage}:${project.substep}` : project.stage
+                      ]?.starters ?? [])
+                }
               />
             </div>
 
@@ -997,6 +1124,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
                   />
                 </div>
                 <div
+                  ref={sidePanelWrapperRef}
                   style={{ width: `${panelWidth}px` }}
                   className="max-w-[calc(100%-280px)] min-h-0 shrink-0 overflow-hidden"
                 >
