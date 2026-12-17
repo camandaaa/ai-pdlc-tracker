@@ -61,3 +61,21 @@ def test_repair_limit(monkeypatch):
     with pytest.raises(llm.LLMError):
         IkrAgent().run(ProjectContext("Test", [], {}, []), "Да", "teach")
     assert chat.call_count == 2
+
+
+def test_no_false_retry_on_second_person_reply(monkeypatch):
+    chat = Mock(return_value={"reply": "Вы пока заполнили только проблему, уточните ИКР.", "artifact": None})
+    monkeypatch.setattr(llm, "chat_json", chat)
+    result = IkrAgent().run(ProjectContext("Test", [], {}, []), "Проверь", "teach")
+    assert result.artifact is None
+    assert chat.call_count == 1
+
+
+def test_user_save_request_refusal_does_not_raise_503(monkeypatch):
+    refusal = {"reply": "В источниках нет данных про 90%, не могу это внести.", "artifact": None}
+    chat = Mock(return_value=refusal)
+    monkeypatch.setattr(llm, "chat_json", chat)
+    result = IkrAgent().run(ProjectContext("Test", [], {}, []), "Запиши, что 90% хотят подписку", "fast")
+    assert result.artifact is None
+    assert "90%" in result.reply
+    assert chat.call_count == 2
