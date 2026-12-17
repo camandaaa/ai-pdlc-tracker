@@ -57,6 +57,18 @@ RELEVANT = {
     **{key: SPRINT_CONTEXT for key in CEREMONIES},
 }
 
+_SAVE_REQUEST_RE = re.compile(
+    r"(?<!не )\b(?:запиши|заполни|сохрани|фиксируем|оставляем так)\b", re.I
+)
+_SAVED_CLAIM_RE = re.compile(
+    r"(?<!не )(?<!команда )(?<!респондент )(?<!пользователь )"
+    r"\b(?:(?:записал|зафиксировал|заполнил|сохранил|обновил)а?|перен[её]с|перенесла)\b"
+    r"|\bмы\s+(?:уже\s+)?(?:записали|зафиксировали|заполнили|сохранили|обновили|перенесли)\b"
+    r"|(?<!не )\b(?:записано|зафиксировано|заполнено|сохранено|обновлено)\s+в\s+"
+    r"(?:карточк|артефакт|бэклог|спринт|canvas|икр|usm|цел)",
+    re.I,
+)
+
 
 class BaseAgent:
     stage: str
@@ -90,12 +102,17 @@ class BaseAgent:
         if not self.can_save:
             lines.append("Только текст ответа. Артефакты не меняются, artifact: null, ready_for_next: false.")
         else:
-            lines.append(f"Единственный изменяемый артефакт: {self.artifact_type}. "
-                         "При просьбе идти дальше не переходи здесь. Если есть пробелы, назови их и предложи закрыть.")
+            lines.append(
+                f"Единственный изменяемый артефакт: {self.artifact_type}. "
+                "При просьбе перейти к другому этапу не делай его здесь — объясни, что чужие этапы открываются через кнопку «Дальше →» "
+                "или левое меню. Уже согласованные или названные в диалоге поля текущего этапа всё равно сохрани в artifact. "
+                "Если в текущем этапе есть пробелы, назови их и предложи закрыть."
+            )
             target = next_position(self.stage, self.substep)
             if target:
-                lines.append("Если всё готово, верни актуальный artifact, ready_for_next: true и напиши: "
-                             "Этот этап завершён. Нажми кнопку «Дальше →» (или выбери следующий этап в левом меню), "
+                lines.append("Если этап полностью готов, заполни актуальный artifact, установи JSON-флаг ready_for_next в true "
+                             "(не пиши названия JSON-полей в reply) и напиши: "
+                             "Этот этап завершён. Нажмите кнопку «Дальше →» (или выберите следующий этап в левом меню), "
                              f"чтобы перейти в отдельный чат этапа «{title(*target)}».")
         return "\n".join(lines)
 
@@ -151,9 +168,7 @@ class BaseAgent:
             *ctx.history[-40:],
             {"role": "user", "content": message},
         ]
-        must_save = bool(re.search(
-            r"(?<!не )\b(?:запиши|заполни|сохрани|фиксируем|оставляем так)\b", message, re.I
-        ))
+        user_requested_save = bool(_SAVE_REQUEST_RE.search(message))
         for attempt in range(2):
             data = llm.chat_json(messages)
             if data is None:
@@ -168,15 +183,24 @@ class BaseAgent:
                     reason = reason.errors(include_input=False, include_url=False)
                 repair = f"JSON не прошёл проверку: {reason}. Исправь структуру и типы по схеме этапа."
             else:
-                must_save |= bool(re.search(
-                    r"(?<!не )\b(?:записал|зафиксировал|заполнил|сохранил|обновил|перен[её]с)(?:а|и)?\b",
-                    result.reply, re.I,
-                ))
-                if not self.can_save or not must_save or data.get("artifact"):
+                claimed_saved = bool(_SAVED_CLAIM_RE.search(result.reply))
+                if not self.can_save or data.get("artifact") or not (user_requested_save or claimed_saved):
                     break
                 if attempt:
-                    raise llm.LLMError("Тренер не вернул согласованные поля. Данные не изменены.")
-                repair = "Команда запросила запись или ты сообщил о сохранении, но artifact пуст. Заполни artifact согласованными данными."
+                    if claimed_saved:
+                        raise llm.LLMError("Тренер не вернул согласованные поля. Данные не изменены.")
+                    break
+                if claimed_saved:
+                    repair = (
+                        "Ты сообщил о сохранении, но artifact пуст. "
+                        "Заполни artifact согласованными данными или честно укажи, что ничего не сохранено."
+                    )
+                else:
+                    repair = (
+                        "Команда попросила сохранить данные, но artifact пуст. "
+                        "Если есть согласованные и обоснованные поля текущего этапа — заполни artifact; "
+                        "если данных недостаточно или запрос противоречит методике — явно откажи в reply и оставь artifact: null."
+                    )
             log.warning("Повторная проверка ответа тренера: %s/%s", self.stage, self.substep)
             messages = [*messages,
                         {"role": "assistant", "content": json.dumps(data, ensure_ascii=False)},
