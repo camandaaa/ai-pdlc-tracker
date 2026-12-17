@@ -252,7 +252,7 @@ def update_artifact(
         if type_ == "goals":
             validated = change_sets.reset_goal_scores(validated, current)
         elif type_ == "sprint":
-            validate_sprint_against_backlog(validated, all_artifacts.get("backlog"))
+            validate_sprint_against_backlog(validated, all_artifacts.get("backlog"), current)
     except ValidationError as e:
         raise HTTPException(422, e.errors(include_url=False))
     operational = type_ == "sprint" or (type_ == "backlog" and is_operational_backlog_update(current, validated))

@@ -349,10 +349,19 @@ export const mockApi = {
     const p = projects.get(id)
     if (!p) return Promise.reject(new Error('Проект не найден'))
     const prev = (p.artifacts[type] && typeof p.artifacts[type] === 'object' ? p.artifacts[type] : {}) as Record<string, unknown>
-    const merged =
+    let merged: unknown =
       data && typeof data === 'object' && !Array.isArray(data)
         ? { ...prev, ...(data as Record<string, unknown>) }
         : data
+    if (type === 'backlog' && merged && typeof merged === 'object') {
+      const prevItems = (prev.items as BacklogArtifact['items'] | undefined) ?? []
+      const incomingItems = ((merged as BacklogArtifact).items ?? [])
+      const byId = new Map(prevItems.map((i) => [i.id, i]))
+      merged = {
+        ...merged,
+        items: incomingItems.map((item) => ({ ...(byId.get(item.id) ?? {}), ...item })),
+      }
+    }
     if (type === 'backlog' && (merged as BacklogArtifact).items?.some((i) => i.status === 'done' && !canFinish(i))) {
       return Promise.reject(new Error('Назначьте владельца и отметьте все 4 пункта DoD.'))
     }
@@ -360,11 +369,15 @@ export const mockApi = {
       const sprint = merged as SprintArtifact
       const backlog = (p.artifacts.backlog as Partial<BacklogArtifact> | undefined)?.items ?? []
       const byId = new Map(backlog.map((i) => [i.id, i]))
+      const prevIds = new Set((prev.item_ids as string[] | undefined) ?? [])
       for (const itemId of sprint.item_ids ?? []) {
         const item = byId.get(itemId)
         if (!item) return Promise.reject(new Error(`Задача «${itemId}» не найдена в бэклоге.`))
         if (item.priority === 'wont') {
           return Promise.reject(new Error(`Задача «${itemId}» имеет приоритет wont и не должна попадать в спринт.`))
+        }
+        if (item.status === 'done' && !prevIds.has(itemId)) {
+          return Promise.reject(new Error(`Задача «${itemId}» уже выполнена (done) и не должна добавляться в новый спринт.`))
         }
       }
     }

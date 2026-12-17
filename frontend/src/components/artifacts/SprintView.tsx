@@ -87,7 +87,7 @@ export function SprintView({
     .filter((item): item is BacklogItem => Boolean(item))
   const missingIds = itemIds.filter((id) => !byId.has(id))
   const availableItems = backlog.filter(
-    (item) => item.priority !== 'wont' && !itemIds.includes(item.id),
+    (item) => item.priority !== 'wont' && item.status !== 'done' && !itemIds.includes(item.id),
   )
 
   const totalCount = sprintItems.length
@@ -100,24 +100,40 @@ export function SprintView({
 
   async function saveGoal() {
     if (!onUpdate) return
-    await onUpdate({ goal: goalDraft.trim() })
-    setEditingGoal(false)
+    try {
+      await onUpdate({ goal: goalDraft.trim() })
+      setEditingGoal(false)
+    } catch {
+      // Ошибка отображается в Workspace, черновик остаётся открытым
+    }
   }
 
   async function addToSprint(id: string) {
     if (!onUpdate || itemIds.includes(id)) return
-    await onUpdate({ item_ids: [...itemIds, id] })
+    try {
+      await onUpdate({ item_ids: [...itemIds, id] })
+    } catch {
+      // Ошибка отображается в Workspace
+    }
   }
 
   async function removeFromSprint(id: string) {
     if (!onUpdate) return
-    await onUpdate({ item_ids: itemIds.filter((x) => x !== id) })
+    try {
+      await onUpdate({ item_ids: itemIds.filter((x) => x !== id) })
+    } catch {
+      // Ошибка отображается в Workspace
+    }
   }
 
   async function patchBacklogItem(id: string, patch: Partial<BacklogItem>) {
     if (!onUpdateOther) return
     const next = backlog.map((item) => (item.id === id ? { ...item, ...patch } : item))
-    await onUpdateOther('backlog', { items: next })
+    try {
+      await onUpdateOther('backlog', { items: next })
+    } catch {
+      // Ошибка отображается в Workspace
+    }
   }
 
   async function copyBrief(item: BacklogItem) {
@@ -199,10 +215,12 @@ export function SprintView({
           e.preventDefault()
           const data = new FormData(e.currentTarget)
           const hours = data.get('hours')
-          void onUpdate?.({
-            start_date: String(data.get('start')), end_date: String(data.get('end')),
-            capacity_hours: hours ? Number(hours) : null, capacity_notes: String(data.get('notes')).trim(),
-          })
+          void onUpdate
+            ?.({
+              start_date: String(data.get('start')), end_date: String(data.get('end')),
+              capacity_hours: hours ? Number(hours) : null, capacity_notes: String(data.get('notes')).trim(),
+            })
+            .catch(() => {})
         }}
       >
         <h4 className="text-base font-semibold">Параметры спринта</h4>
@@ -214,7 +232,14 @@ export function SprintView({
             <textarea name="notes" className={fieldStyle} defaultValue={artifact.capacity_notes} />
           </label>
         </fieldset>
-        {onUpdate && <button disabled={busy} className="rounded bg-indigo-600 text-white disabled:opacity-50">Сохранить параметры</button>}
+        {onUpdate && (
+          <button
+            disabled={busy}
+            className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+          >
+            Сохранить параметры
+          </button>
+        )}
       </form>
 
       {/* Прогресс и баланс Человек / ИИ-агент */}
@@ -566,11 +591,15 @@ export function SprintView({
                   type="button"
                   disabled={busy}
                   onClick={async () => {
-                    await onCloseSprint({
-                      estimate_unit: estimateUnit,
-                      carry_over_unfinished: carryOver,
-                    })
-                    setClosing(false)
+                    try {
+                      await onCloseSprint({
+                        estimate_unit: estimateUnit,
+                        carry_over_unfinished: carryOver,
+                      })
+                      setClosing(false)
+                    } catch {
+                      // Ошибка отображается в Workspace
+                    }
                   }}
                   className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white disabled:opacity-40"
                 >

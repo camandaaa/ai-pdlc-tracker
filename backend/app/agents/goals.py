@@ -1,11 +1,13 @@
+from copy import deepcopy
 import json
 import re
 from pydantic import BaseModel, ConfigDict, Field, ValidationError
-from app import llm
+from app import llm, validators
 from app.agents.base import BaseAgent, ProjectContext, load_knowledge
 from app.schemas import CriterionAssessment, GoalCriteria
 
 _WS_RE = re.compile(r"\s+")
+_CHECK_REQUEST_RE = re.compile(r"\b(?:проверь|оцени|перепроверь|smarter)\b", re.I)
 
 
 def _norm(text: str) -> str:
@@ -51,11 +53,22 @@ class GoalsAgent(BaseAgent):
 
     def run(self, ctx, message, mode):
         result = super().run(ctx, message, mode)
-        if result.artifact is None:
+        existing = ctx.artifacts.get("goals") or {}
+        existing_goals = existing.get("goals") or []
+        has_unassessed = any(not g.get("assessment") for g in existing_goals)
+        wants_check = bool(_CHECK_REQUEST_RE.search(message))
+        target = result.artifact
+        if target is None and existing_goals and (has_unassessed or wants_check):
+            target = deepcopy(existing)
+        if target is None:
             result.ready_for_next = False
             return result
-        result.artifact = self.assess(result.artifact, ctx, message)
-        result.ready_for_next = self.meets_criteria(result.artifact)
+        result.artifact = self.assess(target, ctx, message)
+        blocked = any(
+            i.severity == "block"
+            for i in validators.check_antipatterns(self.stage, self.substep, result.artifact, result.reply, ctx)
+        )
+        result.ready_for_next = (not blocked) and self.meets_criteria(result.artifact)
         result.reply += self.assessment_summary(result.artifact, result.ready_for_next)
         return result
 

@@ -31,7 +31,15 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
   }
   if (!res.ok) {
     const body = await res.json().catch(() => null)
-    const detail = typeof body?.detail === 'string' ? body.detail : `Ошибка сервера (${res.status})`
+    let detail = `Ошибка сервера (${res.status})`
+    if (typeof body?.detail === 'string' && body.detail.trim()) {
+      detail = body.detail
+    } else if (Array.isArray(body?.detail)) {
+      const msgs = body.detail
+        .map((e: { msg?: unknown }) => (typeof e?.msg === 'string' ? e.msg : ''))
+        .filter(Boolean)
+      if (msgs.length > 0) detail = msgs.join('; ')
+    }
     throw new ApiError(detail)
   }
   return res.json()

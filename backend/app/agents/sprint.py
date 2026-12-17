@@ -12,7 +12,11 @@ class SprintAgent(BaseAgent):
         result = super().parse(data, ctx)
         if result.artifact is not None:
             try:
-                validate_sprint_against_backlog(result.artifact, ctx.artifacts.get("backlog"))
+                validate_sprint_against_backlog(
+                    result.artifact,
+                    ctx.artifacts.get("backlog"),
+                    ctx.artifacts.get("sprint"),
+                )
             except ArtifactError as err:
                 raise llm.LLMError(f"{err} Предыдущие данные сохранены.") from err
             result.ready_for_next = result.ready_for_next and self.meets_criteria(result.artifact)

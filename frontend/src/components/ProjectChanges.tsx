@@ -32,6 +32,7 @@ export function ProjectChanges({
   onUpdated: () => Promise<void>
 }) {
   const inFlight = useRef(false)
+  const errorRef = useRef<HTMLDivElement>(null)
   const [loading, setLoading] = useState(true)
   const [sources, setSources] = useState<ResearchSource[]>([])
   const [changes, setChanges] = useState<ChangeSet[]>([])
@@ -66,6 +67,12 @@ export function ProjectChanges({
     }
   }, [projectId])
 
+  useEffect(() => {
+    if (error) {
+      errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' })
+    }
+  }, [error])
+
   async function perform(action: () => Promise<void>) {
     if (busy || loading || inFlight.current) return
     inFlight.current = true
@@ -90,9 +97,21 @@ export function ProjectChanges({
       </p>
       {loading && <p role="status">Загружаем источники и историю изменений…</p>}
       {error && (
-        <p role="alert" className="my-3 rounded bg-red-50 p-3 text-red-800">
-          {error}
-        </p>
+        <div
+          ref={errorRef}
+          role="alert"
+          className="sticky top-0 z-10 my-3 flex items-start justify-between gap-2 rounded-lg border border-red-200 bg-red-50 p-3 text-sm text-red-800 shadow-xs"
+        >
+          <span>{error}</span>
+          <button
+            type="button"
+            onClick={() => setError(null)}
+            aria-label="Скрыть ошибку"
+            className="shrink-0 rounded px-1.5 py-0.5 text-red-700 hover:bg-red-100"
+          >
+            ✕
+          </button>
+        </div>
       )}
       <form
         className="my-6 space-y-3 rounded border border-slate-200 p-4"

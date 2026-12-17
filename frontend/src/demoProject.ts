@@ -134,7 +134,7 @@ export async function createDemoProject(): Promise<Project> {
         assignee_id: project.members.find((m) => m.name === 'Паша')?.id,
         executor: 'agent',
         executor_reason: 'Типовая форма с чёткой валидацией и компонентными тестами',
-        status: 'done',
+        status: 'todo',
         user_story: 'Как студент, я хочу выбрать свободный комплект к началу пары.',
         acceptance_criteria: ['Занятые слоты недоступны', 'Заявка сохраняется после перезагрузки'],
         dependencies: [],
@@ -151,7 +151,7 @@ export async function createDemoProject(): Promise<Project> {
         assignee_id: project.members.find((m) => m.name === 'Никита')?.id,
         executor: 'agent',
         executor_reason: 'Изолированный сервис отправки с unit-тестами',
-        status: 'doing',
+        status: 'todo',
         user_story: 'Как студент, я хочу получить уведомление, чтобы знать, что бронь подтверждена.',
         acceptance_criteria: ['Уведомление приходит после подтверждения', 'Повторного сообщения нет'],
         dependencies: ['b1'],
@@ -180,6 +180,15 @@ export async function createDemoProject(): Promise<Project> {
     capacity_notes: 'Оставить два часа на проверку и демо.',
     goal: 'К пятнице показать сквозное бронирование одного комплекта оборудования на тестовом расписании и замерить время заявки на 5 студентах.',
     item_ids: ['b1', 'b2', 'b3'],
+  })
+
+  // Переводим статусы уже внутри активного спринта — фиксируются реальные события потока
+  await api.putArtifact(project.id, 'backlog', {
+    items: [
+      { id: 'b1', status: 'done' },
+      { id: 'b2', status: 'doing' },
+      { id: 'b3', status: 'todo' },
+    ],
   })
 
   // Добавляем реальное интервью P01 для проверки панели «Источники и пересмотр»

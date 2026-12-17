@@ -46,14 +46,22 @@ export function ResearchView({
 
   async function savePersona() {
     if (!onUpdate) return
-    await onUpdate({ persona: personaDraft })
-    setEditingPersona(false)
+    try {
+      await onUpdate({ persona: personaDraft })
+      setEditingPersona(false)
+    } catch {
+      // Ошибка отображается в Workspace, черновик остаётся открытым
+    }
   }
 
   async function setHypothesisStatus(index: number, status: HypothesisStatus) {
     if (!onUpdate) return
     const updated = hypotheses.map((h, i) => (i === index ? { ...h, status } : h))
-    await onUpdate({ hypotheses: updated })
+    try {
+      await onUpdate({ hypotheses: updated })
+    } catch {
+      // Ошибка отображается в Workspace
+    }
   }
 
   return (
@@ -65,7 +73,9 @@ export function ResearchView({
           onSubmit={(e) => {
             e.preventDefault()
             const data = new FormData(e.currentTarget)
-            void onUpdate?.(Object.fromEntries(planFields.map(([k]) => [k, String(data.get(k)).trim()])))
+            void onUpdate
+              ?.(Object.fromEntries(planFields.map(([k]) => [k, String(data.get(k)).trim()])))
+              .catch(() => {})
           }}
         >
           <h4 className="text-base font-semibold">План исследования</h4>
@@ -74,10 +84,17 @@ export function ResearchView({
               {title}
               <textarea name={key} rows={key === 'decision_rule' ? 3 : 1}
                 disabled={!onUpdate || busy} defaultValue={artifact[key]}
-                className="mt-1 block w-full rounded border border-slate-300 bg-white" />
+                className="mt-1 block w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm" />
             </label>
           ))}
-          {onUpdate && <button disabled={busy} className="rounded bg-indigo-600 text-white disabled:opacity-50">Сохранить план</button>}
+          {onUpdate && (
+            <button
+              disabled={busy}
+              className="rounded bg-indigo-600 px-3 py-1.5 text-sm font-medium text-white hover:bg-indigo-700 disabled:opacity-40"
+            >
+              Сохранить план
+            </button>
+          )}
         </form>
       )}
       {substep === 'synthesis' && onOpenChanges && (
@@ -160,7 +177,7 @@ export function ResearchView({
               type="button"
               disabled={busy}
               onClick={startPersonaEdit}
-              className="text-sm text-amber-800 hover:underline disabled:opacity-40"
+              className="shrink-0 whitespace-nowrap text-sm text-amber-800 hover:underline disabled:opacity-40"
             >
               {persona?.name || persona?.description ? 'Изменить' : 'Задать'}
             </button>
