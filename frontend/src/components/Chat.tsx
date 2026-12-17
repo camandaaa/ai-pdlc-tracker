@@ -5,7 +5,7 @@ import { PRODUCT_NAME } from '../config'
 
 export interface ChatMessage {
   id: number | string
-  role: 'user' | 'assistant'
+  role: 'user' | 'assistant' | 'system'
   content: string
 }
 
@@ -78,6 +78,7 @@ export function Chat({
 
   const botName = respondent ? 'Респондент' : PRODUCT_NAME
   const botBubble = respondent ? 'bg-amber-50 border border-amber-200' : 'bg-white border border-slate-200'
+  const hasConversation = messages.some((m) => m.role !== 'system')
 
   return (
     <div className="flex h-full flex-col">
@@ -87,7 +88,7 @@ export function Chat({
         </p>
       )}
       <div ref={listRef} className="flex-1 space-y-4 overflow-y-auto p-6 pb-8">
-        {messages.length === 0 && !sending && !loading && (
+        {!hasConversation && !sending && !loading && (
           <div className="mx-auto max-w-lg rounded-xl border border-slate-200 bg-white/80 p-4 text-center">
             <p className="text-sm text-slate-600">
               {emptyHint ??
@@ -114,7 +115,15 @@ export function Chat({
         )}
 
         {messages.map((m) =>
-          m.role === 'user' ? (
+          m.role === 'system' ? (
+            <div key={m.id} role="status" className="flex items-center gap-3 py-1">
+              <div className="h-px flex-1 bg-slate-200" />
+              <span className="rounded-full bg-slate-100 px-3 py-1 text-center text-xs text-slate-600">
+                {m.content}
+              </span>
+              <div className="h-px flex-1 bg-slate-200" />
+            </div>
+          ) : m.role === 'user' ? (
             <div key={m.id} className="flex justify-end">
               <div className="max-w-[80%] text-base leading-relaxed break-words rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2.5 whitespace-pre-wrap text-white">
                 {m.content}

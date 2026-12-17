@@ -55,6 +55,11 @@ const CEREMONY_TITLES: Record<Ceremony, string> = {
   retro: 'Retro · Анализ и улучшения',
 }
 
+const MODE_SWITCH_NOTICES: Record<Mode, string> = {
+  teach: 'Режим «Учи меня» — тренер поведёт команду наводящими вопросами',
+  fast: 'Режим «Помоги быстро» — тренер сразу предложит черновик артефакта',
+}
+
 const STAGE_GUIDES: Record<string, { hint: string; starters: ChatStarter[] }> = {
   ikr: {
     hint: 'ИКР (Идеальный конечный результат): сначала сформулируйте реальную проблему и желаемый эффект без решения, а затем — амбициозную идею продукта.',
@@ -493,8 +498,19 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
   }, [projectId, activeCeremony])
 
   function changeMode(value: Mode) {
+    if (value === mode) return
     setMode(value)
     saveMode(projectId, value)
+    const notice: ChatMessage = {
+      id: `mode-${Date.now()}`,
+      role: 'system',
+      content: MODE_SWITCH_NOTICES[value],
+    }
+    setMessages((list) =>
+      list.length > 0 && list[list.length - 1].role === 'system'
+        ? [...list.slice(0, -1), notice]
+        : [...list, notice],
+    )
   }
 
   async function send(text: string): Promise<boolean> {

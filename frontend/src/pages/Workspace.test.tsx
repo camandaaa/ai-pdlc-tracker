@@ -230,4 +230,31 @@ describe('Workspace request isolation', () => {
     expect(goalsBtn.textContent).toContain('○')
     expect(goalsBtn.textContent).not.toContain('✅')
   })
+
+  it('inserts and deduplicates a system notice in chat when switching mode', async () => {
+    mount()
+    await screen.findByPlaceholderText('Сообщение (Enter — отправить)')
+    await waitFor(() =>
+      expect(screen.queryByText('Загружаем историю…')).toBeNull(),
+    )
+    fireEvent.click(screen.getByRole('button', { name: 'Помоги быстро' }))
+    expect(
+      screen.getByText(
+        'Режим «Помоги быстро» — тренер сразу предложит черновик артефакта',
+      ),
+    ).toBeTruthy()
+
+    // Consecutive switch replaces the previous system notice instead of stacking
+    fireEvent.click(screen.getByRole('button', { name: 'Учи меня' }))
+    expect(
+      screen.queryByText(
+        'Режим «Помоги быстро» — тренер сразу предложит черновик артефакта',
+      ),
+    ).toBeNull()
+    expect(
+      screen.getByText(
+        'Режим «Учи меня» — тренер поведёт команду наводящими вопросами',
+      ),
+    ).toBeTruthy()
+  })
 })
