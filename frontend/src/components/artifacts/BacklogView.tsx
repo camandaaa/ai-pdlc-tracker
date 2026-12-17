@@ -23,7 +23,7 @@ interface Props {
 }
 
 function TaskFields({ item, busy }: { item?: BacklogItem; busy: boolean }) {
-  const style = 'mt-1 block w-full rounded border border-slate-300 bg-white'
+  const style = 'mt-1 block w-full rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm'
   return (
     <fieldset className="min-w-0 space-y-2" disabled={busy}>
       <label className="block">Пользовательская история

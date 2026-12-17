@@ -1,5 +1,6 @@
 from app import llm
 from app.agents.base import BaseAgent
+from app.artifacts import ArtifactError, validate_sprint_against_backlog
 
 
 class SprintAgent(BaseAgent):
@@ -10,18 +11,10 @@ class SprintAgent(BaseAgent):
     def parse(self, data, ctx):
         result = super().parse(data, ctx)
         if result.artifact is not None:
-            backlog_items = ctx.artifacts.get("backlog", {}).get("items", [])
-            by_id = {item["id"]: item for item in backlog_items if item.get("id")}
-            for item_id in result.artifact.get("item_ids", []):
-                item = by_id.get(item_id)
-                if item is None:
-                    raise llm.LLMError(
-                        f"Задача «{item_id}» не найдена в бэклоге. В спринт можно включать только существующие задачи бэклога; предыдущие данные сохранены."
-                    )
-                if item.get("priority") == "wont":
-                    raise llm.LLMError(
-                        f"Задача «{item_id}» имеет приоритет wont и не должна попадать в спринт. Предыдущие данные сохранены."
-                    )
+            try:
+                validate_sprint_against_backlog(result.artifact, ctx.artifacts.get("backlog"))
+            except ArtifactError as err:
+                raise llm.LLMError(f"{err} Предыдущие данные сохранены.") from err
             result.ready_for_next = result.ready_for_next and self.meets_criteria(result.artifact)
         return result
 

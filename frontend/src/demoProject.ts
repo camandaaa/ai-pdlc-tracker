@@ -11,7 +11,7 @@ export async function createDemoProject(): Promise<Project> {
       { name: 'Паша', role: 'Frontend' },
       { name: 'Матвей', role: 'Аналитик / QA' },
       { name: 'Даша', role: 'Дизайнер' },
-      { name: 'Иван', role: 'Разработчик' },
+      { name: 'Егор', role: 'Разработчик' },
     ],
   })
 

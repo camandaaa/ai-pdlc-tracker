@@ -19,6 +19,7 @@ import type {
   SprintCloseResponse,
   SprintRecordSummary,
   Stage,
+  UsmArtifact,
 } from './types'
 
 const STAGES: Omit<Stage, 'status'>[] = [
@@ -355,7 +356,44 @@ export const mockApi = {
     if (type === 'backlog' && (merged as BacklogArtifact).items?.some((i) => i.status === 'done' && !canFinish(i))) {
       return Promise.reject(new Error('Назначьте владельца и отметьте все 4 пункта DoD.'))
     }
-    p.artifacts = { ...p.artifacts, [type]: merged }
+    if (type === 'sprint') {
+      const sprint = merged as SprintArtifact
+      const backlog = (p.artifacts.backlog as Partial<BacklogArtifact> | undefined)?.items ?? []
+      const byId = new Map(backlog.map((i) => [i.id, i]))
+      for (const itemId of sprint.item_ids ?? []) {
+        const item = byId.get(itemId)
+        if (!item) return Promise.reject(new Error(`Задача «${itemId}» не найдена в бэклоге.`))
+        if (item.priority === 'wont') {
+          return Promise.reject(new Error(`Задача «${itemId}» имеет приоритет wont и не должна попадать в спринт.`))
+        }
+      }
+    }
+    const nextArtifacts: Record<string, unknown> = { ...p.artifacts, [type]: merged }
+    if (type === 'usm') {
+      const usm = merged as UsmArtifact
+      const storyIds = new Set(
+        (usm.activities ?? []).flatMap((a) => (a.steps ?? []).flatMap((s) => (s.stories ?? []).map((st) => st.id))),
+      )
+      const backlog = p.artifacts.backlog as BacklogArtifact | undefined
+      if (backlog?.items) {
+        nextArtifacts.backlog = {
+          items: backlog.items.map((item) =>
+            item.story_id && !storyIds.has(item.story_id) ? { ...item, story_id: null } : item,
+          ),
+        }
+      }
+    } else if (type === 'backlog') {
+      const backlog = merged as BacklogArtifact
+      const activeIds = new Set((backlog.items ?? []).filter((i) => i.priority !== 'wont').map((i) => i.id))
+      const sprint = p.artifacts.sprint as SprintArtifact | undefined
+      if (sprint?.item_ids) {
+        nextArtifacts.sprint = {
+          ...sprint,
+          item_ids: sprint.item_ids.filter((itemId) => activeIds.has(itemId)),
+        }
+      }
+    }
+    p.artifacts = nextArtifacts
     return delay(merged as T)
   },
 

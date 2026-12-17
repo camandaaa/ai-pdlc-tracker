@@ -6,7 +6,10 @@ import type { ChangeSet, ResearchSource } from '../api/types'
 const labels: Record<string, string> = {
   goals: 'Цели',
   canvas: 'Canvas',
+  usm: 'User Story Map',
   backlog: 'Бэклог',
+  activities: 'Активности',
+  mvp_release: 'Релиз MVP',
   audience: 'Аудитория',
   problem: 'Проблема',
   solution: 'Решение',
@@ -83,7 +86,7 @@ export function ProjectChanges({
       <h2 className="text-xl font-semibold">Источники и пересмотр проекта</h2>
       <p className="mt-2 text-sm text-slate-600">
         Добавьте обезличенные записи интервью. Тренер предложит связанные правки
-        целей, Canvas и бэклога. До принятия пакета проект не меняется.
+        целей, Canvas, USM и бэклога. До принятия пакета проект не меняется.
       </p>
       {loading && <p role="status">Загружаем источники и историю изменений…</p>}
       {error && (
