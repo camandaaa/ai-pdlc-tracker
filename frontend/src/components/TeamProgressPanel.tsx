@@ -201,7 +201,7 @@ export function TeamProgressPanel({
   }
 
   return (
-    <aside className="order-first max-h-64 shrink-0 overflow-y-auto border-b border-slate-200 bg-white p-5 lg:order-none lg:max-h-none lg:w-[var(--side-panel-width,420px)] lg:border-b-0">
+    <aside className="h-full w-full overflow-y-auto bg-white p-5">
       <div className="space-y-4 text-sm">
         {/* Встречи (отдельные сессии церемоний) */}
         {(onSelectSession || onCreateSession) && (

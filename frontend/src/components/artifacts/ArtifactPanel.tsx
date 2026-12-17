@@ -68,8 +68,7 @@ export function ArtifactPanel({
   if (!entry) return null
   const { title, View } = entry
   return (
-    // На узком экране панель над чатом, на широком — справа от него (ширина задаётся разделителем)
-    <aside className="order-first max-h-64 shrink-0 overflow-y-auto border-b border-slate-200 bg-white p-5 lg:order-none lg:max-h-none lg:w-[var(--side-panel-width,420px)] lg:border-b-0">
+    <aside className="h-full w-full overflow-y-auto bg-white p-5">
       <h3 className="mb-4 font-semibold">{title}</h3>
       <View
         artifact={artifact ?? {}}

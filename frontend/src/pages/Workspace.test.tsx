@@ -184,4 +184,45 @@ describe('Workspace request isolation', () => {
     expect(sep.getAttribute('aria-valuenow')).toBe('420')
     expect(localStorage.getItem('sidePanelWidth')).toBe('420')
   })
+
+  it('collapses and resizes left sidebar, switches to top layout with vertical resize, and toggles task panel', async () => {
+    mount()
+    const sidebarSep = await screen.findByRole('separator', {
+      name: 'Изменить ширину бокового меню',
+    })
+    expect(sidebarSep.getAttribute('aria-valuenow')).toBe('248')
+
+    // Drag sidebar wider by 52px -> 300px
+    fireEvent.mouseDown(sidebarSep, { clientX: 248 })
+    fireEvent.mouseMove(window, { clientX: 300 })
+    fireEvent.mouseUp(window)
+    expect(sidebarSep.getAttribute('aria-valuenow')).toBe('300')
+    expect(localStorage.getItem('sidebarWidth')).toBe('300')
+
+    // Collapse sidebar via header button, restore via Cmd/Ctrl+B
+    fireEvent.click(screen.getByLabelText('Скрыть боковое меню'))
+    expect(screen.queryByRole('separator', { name: 'Изменить ширину бокового меню' })).toBeNull()
+    expect(localStorage.getItem('sidebarOpen')).toBe('false')
+    fireEvent.keyDown(window, { key: 'b', ctrlKey: true })
+    expect(await screen.findByRole('separator', { name: 'Изменить ширину бокового меню' })).toBeTruthy()
+    expect(localStorage.getItem('sidebarOpen')).toBe('true')
+
+    // Switch layout to top stack and resize panel height vertically
+    fireEvent.click(screen.getByLabelText('Переключить раскладку: панель сверху'))
+    const hSep = await screen.findByRole('separator', {
+      name: 'Изменить высоту панели задач и чата',
+    })
+    expect(hSep.getAttribute('aria-valuenow')).toBe('320')
+    fireEvent.mouseDown(hSep, { clientY: 320 })
+    fireEvent.mouseMove(window, { clientY: 440 })
+    fireEvent.mouseUp(window)
+    expect(hSep.getAttribute('aria-valuenow')).toBe('440')
+    expect(localStorage.getItem('sidePanelHeight')).toBe('440')
+
+    // Hide and re-show task panel
+    fireEvent.click(screen.getByLabelText('Скрыть панель задач'))
+    expect(screen.queryByRole('separator', { name: 'Изменить высоту панели задач и чата' })).toBeNull()
+    fireEvent.click(screen.getByLabelText('Показать панель задач'))
+    expect(await screen.findByRole('separator', { name: 'Изменить высоту панели задач и чата' })).toBeTruthy()
+  })
 })
