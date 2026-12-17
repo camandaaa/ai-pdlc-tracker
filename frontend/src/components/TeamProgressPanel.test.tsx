@@ -167,12 +167,14 @@ describe('Ceremonies, TeamModal, and Report Export', () => {
       expect.objectContaining({ action: 'Писать чек-лист приёмки до запуска агента' }),
     )
 
-    fireEvent.change(screen.getByLabelText('Статус на церемонии Форма заявки'), {
-      target: { value: 'done' },
+    const status = screen.getByLabelText('Статус на церемонии Форма заявки')
+    expect(status.querySelector('option[value="done"]')?.hasAttribute('disabled')).toBe(true)
+    fireEvent.change(status, {
+      target: { value: 'todo' },
     })
     expect(onUpdateOther).toHaveBeenCalledWith('backlog', {
       items: [
-        expect.objectContaining({ id: 'b1', status: 'done' }),
+        expect.objectContaining({ id: 'b1', status: 'todo' }),
         expect.objectContaining({ id: 'b2', status: 'done' }),
       ],
     })
@@ -189,8 +191,8 @@ describe('Ceremonies, TeamModal, and Report Export', () => {
     fireEvent.click(screen.getByText('Сохранить команду'))
 
     expect(onSave).toHaveBeenCalledWith([
-      { name: 'Никита', role: 'Backend' },
-      { name: 'Аня', role: 'PM' },
+      { id: 1, name: 'Никита', role: 'Backend' },
+      { id: 2, name: 'Аня', role: 'PM' },
       { name: 'Паша', role: 'Frontend' },
     ])
   })

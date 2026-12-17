@@ -1,3 +1,4 @@
+import type { MemberInput } from '../api/types'
 import { useEffect, useState, useRef, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type MouseEvent as ReactMouseEvent } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../api/client'
@@ -315,6 +316,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         if (mounted.current && fresh) setMetrics(fresh)
       }
     } catch (e) {
+      if (targetType === 'usm') throw e
       if (mounted.current) setChatError(errorText(e))
     } finally {
       if (mounted.current) lock(false)
@@ -399,7 +401,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
     }
   }
 
-  async function saveMembers(members: { name: string; role: string }[]) {
+  async function saveMembers(members: MemberInput[]) {
     if (busyRef.current) return
     lock(true)
     setChatError(null)
@@ -506,7 +508,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             type="button"
             disabled={busy}
             onClick={() => setTeamOpen(true)}
-            className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-xs text-slate-600 hover:bg-slate-100 disabled:opacity-40"
+            className="flex w-full items-center justify-between rounded-lg px-3 py-1.5 text-left text-sm text-slate-600 hover:bg-slate-100 disabled:opacity-40"
           >
             <span>Команда</span>
             <span className="rounded bg-slate-100 px-1.5 py-0.5 font-medium text-slate-700">
@@ -517,7 +519,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             type="button"
             disabled={exporting}
             onClick={() => void handleExport()}
-            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-left text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
+            className="w-full rounded-lg border border-slate-200 px-3 py-1.5 text-left text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-40"
           >
             {exporting ? 'Готовим отчёт…' : '↓ Экспорт отчёта (.md)'}
           </button>
@@ -529,7 +531,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
           <h2 className="font-semibold">
             {activeCeremony ? (
               <span className="flex items-center gap-2">
-                <span className="rounded bg-violet-100 px-2 py-0.5 text-xs font-medium text-violet-800">
+                <span className="rounded bg-violet-100 px-2 py-0.5 text-sm font-medium text-violet-800">
                   Церемония
                 </span>
                 {CEREMONY_TITLES[activeCeremony]}
@@ -550,7 +552,7 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
             <button
               disabled={busy}
               onClick={() => setPanel(panel === 'chat' ? 'changes' : 'chat')}
-              className="rounded border px-3 py-1 text-sm disabled:opacity-40"
+              className="rounded border px-3 py-1.5 text-sm disabled:opacity-40"
             >
               {panel === 'chat' ? 'Источники и пересмотр' : 'Вернуться к чату'}
             </button>

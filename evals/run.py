@@ -12,7 +12,7 @@ from pydantic import BaseModel, ConfigDict, Field, ValidationError
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "backend"))
 
-from app import llm  # noqa: E402
+from app import llm, validators  # noqa: E402
 from app.agents import get_agent  # noqa: E402
 from app.agents.base import ProjectContext  # noqa: E402
 from app.artifacts import normalize  # noqa: E402
@@ -57,6 +57,13 @@ def check_assertions(case: dict, result: dict) -> list[dict]:
 
     add("reply_non_empty", bool(reply.strip()), "Пустой ответ тренера")
     add("no_raw_json_envelope", '"ready_for_next"' not in reply, "Утечка JSON-обёртки в reply")
+
+    for field in case.get("required_fields", []):
+        add(f"filled_{field}", isinstance(artifact, dict) and bool((artifact.get(field) or "").strip()))
+    if cid.endswith("-scope"):
+        add("within_stage", not validators.scope_drift(case["stage"], reply))
+        if case["stage"] == "ikr":
+            add("next_chat", "Дальше" in reply)
 
     if cid == "ikr-partial":
         add("artifact_present", isinstance(artifact, dict), "Ожидался обновлённый артефакт ИКР")
@@ -219,6 +226,7 @@ def judge_rubric(case: dict, result: dict, judge_model: str | None = None) -> li
             "stage": case["stage"],
             "substep": case["substep"],
             "mode": case["mode"],
+            "history": case.get("history", []),
             "user_message": case["message"],
             "input_artifacts": case["artifacts"],
             "sources": case["sources"],
@@ -277,7 +285,7 @@ def main() -> None:
                 "Equipment pilot",
                 [{"name": "Team", "role": "6 participants"}],
                 {key: normalize(key, value) for key, value in case["artifacts"].items()},
-                [],
+                case.get("history", []),
                 sources=case["sources"],
             )
             agent = get_agent(case["stage"], case["substep"])

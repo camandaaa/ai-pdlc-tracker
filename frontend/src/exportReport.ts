@@ -1,3 +1,4 @@
+import { dodCount } from './planning'
 import type {
   BacklogArtifact,
   CanvasArtifact,
@@ -86,6 +87,10 @@ export function buildProjectReportMarkdown(
   const research = project.artifacts.research as ResearchArtifact | undefined
   lines.push('', '## 4. Исследование потребностей')
   lines.push(`- **Респонденты:** ${research?.respondents || '_не определены_'}`)
+  if (research?.method) lines.push('- Метод: ' + research.method)
+  if (research?.deadline) lines.push('- Срок: ' + research.deadline)
+  if (research?.owner) lines.push('- Ответственный: ' + research.owner)
+  if (research?.decision_rule) lines.push('- Правило решения: ' + research.decision_rule)
   if (research?.persona?.name || research?.persona?.description) {
     lines.push(
       `- **Учебный респондент (Persona):** ${research.persona.name}${research.persona.description ? ` — ${research.persona.description}` : ''}`,
@@ -150,9 +155,21 @@ export function buildProjectReportMarkdown(
     }
   }
 
+  for (const item of backlog) {
+    if (item.executor !== 'agent' && !item.user_story && !item.acceptance_criteria?.length && !item.dependencies?.length) continue
+    lines.push('', '### ' + item.id + ' · ' + item.title, '')
+    if (item.user_story) lines.push(item.user_story, '')
+    if (item.acceptance_criteria?.length) lines.push('Критерии приёмки', '', ...item.acceptance_criteria.map((c) => '- ' + c))
+    if (item.dependencies?.length) lines.push('- Зависимости: ' + item.dependencies.join(', '))
+    if (item.executor === 'agent') lines.push('- DoD: ' + dodCount(item) + '/4')
+  }
+
   const sprint = project.artifacts.sprint as Partial<SprintArtifact> | undefined
   lines.push('', '## 7. Текущий спринт')
   lines.push(`- **Цель спринта:** ${sprint?.goal || '_не задана_'}`)
+  if (sprint?.start_date || sprint?.end_date) lines.push('- Даты: ' + (sprint.start_date || '…') + ' — ' + (sprint.end_date || '…'))
+  if (sprint?.capacity_hours != null) lines.push('- Ёмкость: ' + sprint.capacity_hours + ' ч')
+  if (sprint?.capacity_notes) lines.push('- Ограничения: ' + sprint.capacity_notes)
   const byId = new Map(backlog.map((i) => [i.id, i]))
   const sprintItems = (sprint?.item_ids ?? []).map((id) => byId.get(id)).filter(Boolean)
   if (sprintItems.length === 0) {

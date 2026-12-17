@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/react'
+import { waitFor, fireEvent, render, screen } from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
 import { UsmView } from './UsmView'
 import type { UsmArtifact } from '../../api/types'
@@ -70,7 +70,33 @@ describe('UsmView', () => {
     render(<UsmView artifact={sample} />)
     fireEvent.click(screen.getByText('Развернуть карту ⤢'))
     expect(screen.getByRole('dialog', { name: 'User Story Map — полный экран' })).toBeTruthy()
+    expect(screen.getAllByRole('table')).toHaveLength(1)
     fireEvent.click(screen.getByText('Закрыть ✕'))
     expect(screen.queryByRole('dialog')).toBeNull()
   })
+})
+
+it('moves across steps and releases immediately and rolls back a failed save', async () => {
+  let fail!: () => void
+  const onUpdate = () => new Promise<void>((_, reject) => { fail = reject })
+  render(<UsmView artifact={sample} onUpdate={onUpdate} />)
+  const story = () => screen.getByText('Видит ближайшую пару').closest('td')
+  const original = story()
+  const destination = screen.getByText('Видит ориентир от входа').closest('td')!
+  const card = screen.getByText('Видит ближайшую пару').closest('[role="button"]')!
+  vi.spyOn(destination, 'getBoundingClientRect').mockReturnValue(new DOMRect(100, 100, 200, 200))
+  // jsdom 26 lacks PointerEvent. Keep real dnd-kit sensors and supply the primary pointer.
+  function pointer(type: string, pos: number) {
+    return Object.assign(new MouseEvent(type, { bubbles: true, clientX: pos, clientY: pos }), {
+      pointerId: 1, isPrimary: true,
+    })
+  }
+  fireEvent(card, pointer('pointerdown', 1))
+  fireEvent(document, pointer('pointermove', 30))
+  fireEvent(document, pointer('pointermove', 140))
+  fireEvent(document, pointer('pointerup', 140))
+  await waitFor(() => expect(story()).toBe(destination))
+  fail()
+  expect(await screen.findByRole('alert')).toBeTruthy()
+  expect(story()).toBe(original)
 })

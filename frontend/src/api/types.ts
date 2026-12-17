@@ -4,6 +4,8 @@ export type Mode = 'teach' | 'fast'
 export type Ceremony = 'daily' | 'demo' | 'retro'
 export type StageStatus = 'done' | 'current' | 'todo'
 
+export type MemberInput = Omit<Member, 'id'> & { id?: number | null }
+
 export interface Member {
   id: number
   name: string
@@ -130,6 +132,10 @@ export interface Persona {
 }
 
 export interface ResearchArtifact {
+  method?: string
+  deadline?: string
+  owner?: string
+  decision_rule?: string
   hypotheses?: { text: string; status: 'open' | 'confirmed' | 'rejected' }[]
   respondents?: string
   questions?: { text: string; issue: string | null }[]
@@ -160,7 +166,19 @@ export interface UsmArtifact {
   mvp_release: number
 }
 
+export interface DodChecks {
+  diff_reviewed: boolean
+  tests_run: boolean
+  manual_check: boolean
+  no_secrets: boolean
+}
+
 export interface BacklogItem {
+  user_story?: string
+  acceptance_criteria?: string[]
+  dependencies?: string[]
+  assignee_id?: number | null
+  dod_checks?: DodChecks
   id: string
   title: string
   story_id?: string | null
@@ -178,6 +196,10 @@ export interface BacklogArtifact {
 }
 
 export interface SprintArtifact {
+  start_date?: string
+  end_date?: string
+  capacity_hours?: number | null
+  capacity_notes?: string
   goal: string
   item_ids: string[]
 }

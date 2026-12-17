@@ -43,7 +43,7 @@ export function ArtifactValue({ value }: { value: unknown }) {
                       row[key] !== '',
                   )
                   .map(([key, label]) => (
-                    <p key={key} className="mt-1 text-xs">
+                    <p key={key} className="mt-1 text-sm">
                       <span className="text-slate-500">{label}: </span>
                       {values[String(row[key])] ?? String(row[key])}
                     </p>

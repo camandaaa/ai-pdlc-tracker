@@ -1,3 +1,4 @@
+import type { MemberInput } from './types'
 import { USE_MOCKS } from '../config'
 import { mockApi } from './mock'
 import type {
@@ -48,7 +49,7 @@ export const realApi = {
   listProjects: () => request<ProjectSummary[]>('/projects'),
   createProject: (data: ProjectCreate) => post<Project>('/projects', data),
   getProject: (id: number) => request<Project>(`/projects/${id}`),
-  updateMembers: (id: number, members: { name: string; role: string }[]) =>
+  updateMembers: (id: number, members: MemberInput[]) =>
     request<Project>(`/projects/${id}/members`, { method: 'PUT', body: JSON.stringify(members) }),
   chat: (id: number, data: ChatRequest) => post<ChatResponse>(`/projects/${id}/chat`, data),
   getMessages: (id: number, stage: string, substep: string | null) => {

@@ -1,28 +1,23 @@
 import { useState, type FormEvent } from 'react'
-import type { Member } from '../api/types'
-
-interface MemberRow {
-  name: string
-  role: string
-}
+import type { Member, MemberInput } from '../api/types'
 
 interface Props {
   members: Member[]
   busy?: boolean
-  onSave: (members: MemberRow[]) => Promise<void>
+  onSave: (members: MemberInput[]) => Promise<void>
   onClose: () => void
 }
 
 export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
-  const [rows, setRows] = useState<MemberRow[]>(() =>
+  const [rows, setRows] = useState<MemberInput[]>(() =>
     members.length > 0
-      ? members.map((m) => ({ name: m.name, role: m.role }))
+      ? members
       : [{ name: '', role: '' }],
   )
 
   const filled = rows.filter((r) => r.name.trim()).length
 
-  function update(i: number, patch: Partial<MemberRow>) {
+  function update(i: number, patch: Partial<MemberInput>) {
     setRows((list) => list.map((row, j) => (j === i ? { ...row, ...patch } : row)))
   }
 
@@ -30,7 +25,7 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
     e.preventDefault()
     const cleaned = rows
       .filter((r) => r.name.trim())
-      .map((r) => ({ name: r.name.trim(), role: r.role.trim() }))
+      .map((r) => ({ ...r, name: r.name.trim(), role: r.role.trim() }))
     await onSave(cleaned)
     onClose()
   }
@@ -53,7 +48,7 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
             ✕
           </button>
         </div>
-        <p className="mt-1 text-xs text-slate-500">
+        <p className="mt-1 text-sm text-slate-500">
           Заполнено участников: <strong>{filled}</strong> (по кейсу рекомендуется команда 5–7 человек).
         </p>
 
@@ -81,7 +76,7 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
                   type="button"
                   disabled={busy || rows.length === 1}
                   onClick={() => setRows((list) => list.filter((_, j) => j !== i))}
-                  className="px-2 text-slate-400 hover:text-red-600 disabled:opacity-30"
+                  className="px-2.5 text-slate-400 hover:text-red-600 disabled:opacity-30"
                   title="Убрать участника"
                 >
                   ✕
@@ -94,7 +89,7 @@ export function TeamModal({ members, busy = false, onSave, onClose }: Props) {
             type="button"
             disabled={busy}
             onClick={() => setRows((list) => [...list, { name: '', role: '' }])}
-            className="text-xs font-medium text-indigo-600 hover:underline disabled:opacity-40"
+            className="text-sm font-medium text-indigo-600 hover:underline disabled:opacity-40"
           >
             + Добавить участника
           </button>

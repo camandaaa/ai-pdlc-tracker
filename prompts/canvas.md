@@ -14,3 +14,5 @@
 
 Артефакт: `problem`, `audience`, `solution`, `value`, `alternatives`, `metrics`, `risks`.
 `ready_for_next` = `true`, когда заполнены и согласованы как минимум `problem`, `audience`, `solution` и `value`, а риски обозначены как гипотезы к проверке.
+
+Оставь план исследования для отдельного чата через «Дальше →».

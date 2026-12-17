@@ -1,12 +1,14 @@
 import json
 import logging
-from dataclasses import dataclass, field
+import re
+from dataclasses import dataclass, field, replace
 
 from pydantic import ValidationError
 
 from app import llm, validators
 from app.artifacts import update, ArtifactError
 from app.config import KNOWLEDGE_DIR, PROMPTS_DIR
+from app.stages import CEREMONIES, STAGES, next_position
 from app.schemas import ARTIFACT_SCHEMAS, Mode, AgentEnvelope
 
 log = logging.getLogger(__name__)
@@ -43,6 +45,19 @@ def load_knowledge(name: str) -> str:
     return path.read_text(encoding="utf-8").strip()
 
 
+SPRINT_CONTEXT = ("goals", "backlog", "sprint")
+RELEVANT = {
+    "ikr": ("ikr",),
+    "goals": ("ikr", "goals"),
+    "canvas": ("ikr", "goals", "canvas"),
+    "research": ("ikr", "goals", "canvas", "research"),
+    "usm": ("ikr", "goals", "canvas", "research", "usm"),
+    "backlog": ("goals", "usm", "backlog"),
+    "sprint": SPRINT_CONTEXT,
+    **{key: SPRINT_CONTEXT for key in CEREMONIES},
+}
+
+
 class BaseAgent:
     stage: str
     substep: str | None = None
@@ -57,15 +72,59 @@ class BaseAgent:
 
     # ---------- сборка промпта ----------
 
+    def scope_block(self) -> str:
+        titles = {s.key: s.title for s in STAGES} | CEREMONIES
+        steps = {s.key: dict(s.substeps) for s in STAGES}
+
+        def title(stage, substep):
+            return titles[stage] + (f" / {steps[stage][substep]}" if substep else "")
+
+        forbidden = [name for key, name in titles.items() if key != self.stage]
+        forbidden.extend(name for key, name in steps.get(self.stage, {}).items() if key != self.substep)
+        lines = [
+            "# Граница текущего этапа",
+            f"Текущий чат: {title(self.stage, self.substep)}.",
+            "Запрещено в этом чате начинать, обсуждать или составлять чужие артефакты: "
+            + ", ".join(forbidden) + ". Правило важнее рекомендаций из базы знаний о передаче результатов.",
+        ]
+        if not self.can_save:
+            lines.append("Только текст ответа. Артефакты не меняются, artifact: null, ready_for_next: false.")
+        else:
+            lines.append(f"Единственный изменяемый артефакт: {self.artifact_type}. "
+                         "При просьбе идти дальше не переходи здесь. Если есть пробелы, назови их и предложи закрыть.")
+            target = next_position(self.stage, self.substep)
+            if target:
+                lines.append("Если всё готово, верни актуальный artifact, ready_for_next: true и напиши: "
+                             "Этот этап завершён. Нажми кнопку «Дальше →» (или выбери следующий этап в левом меню), "
+                             f"чтобы перейти в отдельный чат этапа «{title(*target)}».")
+        return "\n".join(lines)
+
+    @property
+    def can_save(self) -> bool:
+        return self.artifact_type in ARTIFACT_SCHEMAS and self.substep != "respondent"
+
     def system_prompt(self, ctx: ProjectContext, mode: Mode) -> str:
-        parts = [load_prompt("_common.md"), load_knowledge("00-coaching.md"), load_prompt(self.prompt_file)]
+        parts = [load_prompt("_common.md"), self.scope_block(), load_knowledge("00-coaching.md"), load_prompt(self.prompt_file)]
         parts += [k for k in map(load_knowledge, self.knowledge_files) if k]
         parts.append(load_prompt(f"modes/{mode}.md"))
         parts.append(self.context_block(ctx))
         parts.append(self.output_block(ctx))
         return "\n\n---\n\n".join(parts)
 
+    def relevant_context(self, ctx: ProjectContext) -> ProjectContext:
+        synthesis = self.stage == "research" and self.substep == "synthesis"
+        keys = ("canvas", "research") if synthesis else RELEVANT[self.stage]
+        artifacts = {k: ctx.artifacts[k] for k in keys if k in ctx.artifacts}
+        if self.stage == "usm" and "research" in artifacts:
+            artifacts["research"] = {k: v for k, v in artifacts["research"].items()
+                                     if k in {"persona", "hypotheses", "insights"}}
+        sources = ctx.sources if synthesis else [
+            {k: s.get(k) for k in ("id", "title", "kind")} for s in ctx.sources
+        ]
+        return replace(ctx, artifacts=artifacts, sources=sources)
+
     def context_block(self, ctx: ProjectContext) -> str:
+        ctx = self.relevant_context(ctx)
         members = "\n".join(f"- {m['name']} — {m['role'] or 'роль не указана'}" for m in ctx.members)
         artifacts = json.dumps(ctx.artifacts, ensure_ascii=False, indent=2) if ctx.artifacts else "пока нет"
         return (
@@ -92,10 +151,36 @@ class BaseAgent:
             *ctx.history[-40:],
             {"role": "user", "content": message},
         ]
-        data = llm.chat_json(messages)
-        if data is None:
-            raise llm.LLMError("Не удалось разобрать ответ тренера. Данные не изменены; повторите сообщение.")
-        result = self.parse(data, ctx)
+        must_save = bool(re.search(
+            r"(?<!не )\b(?:запиши|заполни|сохрани|фиксируем|оставляем так)\b", message, re.I
+        ))
+        for attempt in range(2):
+            data = llm.chat_json(messages)
+            if data is None:
+                raise llm.LLMError("Не удалось разобрать ответ тренера. Данные не изменены; повторите сообщение.")
+            try:
+                result = self.parse(data, ctx)
+            except llm.LLMError as err:
+                if attempt:
+                    raise
+                reason = err.__cause__ or err
+                if isinstance(reason, ValidationError):
+                    reason = reason.errors(include_input=False, include_url=False)
+                repair = f"JSON не прошёл проверку: {reason}. Исправь структуру и типы по схеме этапа."
+            else:
+                must_save |= bool(re.search(
+                    r"(?<!не )\b(?:записал|зафиксировал|заполнил|сохранил|обновил|перен[её]с)(?:а|и)?\b",
+                    result.reply, re.I,
+                ))
+                if not self.can_save or not must_save or data.get("artifact"):
+                    break
+                if attempt:
+                    raise llm.LLMError("Тренер не вернул согласованные поля. Данные не изменены.")
+                repair = "Команда запросила запись или ты сообщил о сохранении, но artifact пуст. Заполни artifact согласованными данными."
+            log.warning("Повторная проверка ответа тренера: %s/%s", self.stage, self.substep)
+            messages = [*messages,
+                        {"role": "assistant", "content": json.dumps(data, ensure_ascii=False)},
+                        {"role": "user", "content": repair + " Верни только JSON без потери согласованных полей."}]
         current = (
             result.artifact
             if result.artifact is not None
@@ -108,7 +193,7 @@ class BaseAgent:
             result.ready_for_next = False
         verdict = None
         if self.use_gatekeeper and result.ready_for_next and current:
-            verdict = validators.gatekeeper_review(self.stage, self.substep, current, ctx)
+            verdict = validators.gatekeeper_review(self.stage, self.substep, current, self.relevant_context(ctx))
             if verdict is not None and not verdict.passed:
                 result.ready_for_next = False
         notes = validators.format_validation_notes(antipatterns, verdict)
@@ -118,15 +203,18 @@ class BaseAgent:
 
     def parse(self, data: dict, ctx: ProjectContext) -> AgentResult:
         try:
-            envelope = AgentEnvelope.model_validate(data)
-        except ValidationError as e:
-            raise llm.LLMError("Тренер вернул неверный формат. Данные не изменены; повторите сообщение.") from e
+            return self._parse_strict(data, ctx)
+        except (ValidationError, ArtifactError, TypeError, AttributeError) as err:
+            raise llm.LLMError("Обновление не прошло проверку. Предыдущие данные сохранены.") from err
+
+    def _parse_strict(self, data: dict, ctx: ProjectContext) -> AgentResult:
+        if isinstance(data, dict) and data.get("hint_level") in ("0", "1", "2", "3"):
+            data = {**data, "hint_level": int(data["hint_level"])}
+        envelope = AgentEnvelope.model_validate(data)
         artifact = None
-        if envelope.artifact is not None and self.artifact_type in ARTIFACT_SCHEMAS:
-            try:
-                artifact = update(self.artifact_type, ctx.artifacts.get(self.artifact_type, {}), envelope.artifact)
-            except (ValidationError, ArtifactError, TypeError, AttributeError) as e:
-                raise llm.LLMError("Обновление результата не прошло проверку. Предыдущие данные сохранены.") from e
+        if envelope.artifact is not None and self.can_save:
+            artifact = update(self.artifact_type, ctx.artifacts.get(self.artifact_type, {}),
+                              envelope.artifact, from_agent=True)
         current = artifact if artifact is not None else ctx.artifacts.get(self.artifact_type, {})
         return AgentResult(
             reply=envelope.reply, artifact=artifact,

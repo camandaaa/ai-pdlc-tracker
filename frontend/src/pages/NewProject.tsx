@@ -93,7 +93,7 @@ export function NewProject() {
           type="button"
           disabled={saving}
           onClick={() => void handleDemo()}
-          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
+          className="rounded-lg border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
         >
           Создать демо-проект →
         </button>
@@ -112,7 +112,7 @@ export function NewProject() {
                   >
                     {p.name}
                   </Link>
-                  <p className="text-xs text-slate-500">
+                  <p className="text-sm text-slate-500">
                     Этап: {STAGE_TITLES[p.stage] ?? p.stage}
                     {p.members_count > 0 ? ` · Участников: ${p.members_count}` : ''}
                     {String(p.id) === lastProjectId ? ' · последний открытый' : ''}
@@ -120,7 +120,7 @@ export function NewProject() {
                 </div>
                 <Link
                   to={`/projects/${p.id}`}
-                  className="shrink-0 rounded-lg border border-slate-200 px-3 py-1 text-xs text-slate-600 hover:bg-slate-50"
+                  className="shrink-0 rounded-lg border border-slate-200 px-3 py-1 text-sm text-slate-600 hover:bg-slate-50"
                 >
                   Открыть →
                 </Link>
@@ -151,7 +151,7 @@ export function NewProject() {
         <div>
           <div className="flex items-center justify-between">
             <span className="text-sm font-medium">Участники и роли</span>
-            <span className="text-xs text-slate-500">
+            <span className="text-sm text-slate-500">
               Заполнено: {filledMembers} (рекомендуется 5–7)
             </span>
           </div>
@@ -174,7 +174,7 @@ export function NewProject() {
                   type="button"
                   onClick={() => setMembers((rows) => rows.filter((_, j) => j !== i))}
                   disabled={members.length === 1}
-                  className="px-2 text-slate-400 hover:text-red-600 disabled:opacity-30"
+                  className="px-2.5 text-slate-400 hover:text-red-600 disabled:opacity-30"
                   title="Убрать участника"
                 >
                   ✕

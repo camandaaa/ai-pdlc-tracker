@@ -1,6 +1,11 @@
-import { useState, type FormEvent, type ReactNode } from 'react'
+import { useEffect, useState, type FormEvent, type ReactNode } from 'react'
 import {
   DndContext,
+  DragOverlay,
+  KeyboardSensor,
+  closestCenter,
+  pointerWithin,
+  type CollisionDetection,
   PointerSensor,
   useDraggable,
   useDroppable,
@@ -8,7 +13,6 @@ import {
   useSensors,
   type DragEndEvent,
 } from '@dnd-kit/core'
-import { CSS } from '@dnd-kit/utilities'
 import type { Activity, Story, StoryStep, UsmArtifact } from '../../api/types'
 
 interface Props {
@@ -38,39 +42,40 @@ function DraggableStoryCard({
   onMoveRelease: (delta: -1 | 1) => void
   onDelete: () => void
 }) {
-  const { attributes, listeners, setNodeRef, transform, isDragging } = useDraggable({
+  const { attributes, listeners, setNodeRef, isDragging } = useDraggable({
     id: story.id,
     disabled: !editable || busy,
   })
-  const style = transform
-    ? { transform: CSS.Translate.toString(transform) }
-    : undefined
 
   return (
     <div
       ref={setNodeRef}
-      style={style}
       {...(editable && !busy ? listeners : {})}
       {...(editable && !busy ? attributes : {})}
-      className={`rounded-md border p-2 text-xs shadow-2xs transition ${
-        isDragging ? 'z-20 opacity-75 ring-2 ring-indigo-400' : ''
+      className={`rounded-md border p-2.5 text-sm shadow-2xs transition-colors wrap-anywhere ${
+        isDragging ? 'opacity-30 border-dashed border-sky-400' : ''
       } ${
         inMvp
           ? 'border-emerald-200 bg-emerald-50/80 text-slate-800'
           : 'border-slate-200 bg-white text-slate-700'
-      } ${editable && !busy ? 'cursor-grab active:cursor-grabbing' : ''}`}
+      } ${editable && !busy ? 'touch-none select-none cursor-grab active:cursor-grabbing' : ''}`}
     >
-      <div className="flex items-start justify-between gap-1.5">
-        <span className="font-mono text-[10px] text-slate-400">{story.id}</span>
+      <div className="flex flex-wrap items-start justify-between gap-1.5">
+        <span className="font-mono text-xs text-slate-400">{story.id}</span>
         {editable && (
-          <div className="flex shrink-0 items-center gap-0.5">
+          <div
+            className="flex shrink-0 items-center gap-0.5"
+            onPointerDown={(e) => e.stopPropagation()}
+            onMouseDown={(e) => e.stopPropagation()}
+            onKeyDown={(e) => e.stopPropagation()}
+          >
             <button
               type="button"
               disabled={busy || story.release <= 1}
               onClick={() => onMoveRelease(-1)}
               title="Поднять в более ранний релиз"
               aria-label={`Поднять историю ${story.title} в более ранний релиз`}
-              className="rounded px-1 text-[11px] text-slate-500 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
+              className="rounded px-1.5 py-1 text-sm text-slate-600 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
             >
               ↑
             </button>
@@ -80,7 +85,7 @@ function DraggableStoryCard({
               onClick={() => onMoveRelease(1)}
               title="Перенести в следующий релиз"
               aria-label={`Перенести историю ${story.title} в следующий релиз`}
-              className="rounded px-1 text-[11px] text-slate-500 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
+              className="rounded px-1.5 py-1 text-sm text-slate-600 hover:bg-white/80 hover:text-indigo-700 disabled:opacity-30"
             >
               ↓
             </button>
@@ -90,7 +95,7 @@ function DraggableStoryCard({
               onClick={onDelete}
               title="Удалить историю"
               aria-label={`Удалить историю ${story.title}`}
-              className="rounded px-1 text-[11px] text-slate-400 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
+              className="rounded px-1.5 py-1 text-sm text-slate-500 hover:bg-rose-50 hover:text-rose-600 disabled:opacity-30"
             >
               ✕
             </button>
@@ -115,21 +120,31 @@ function DroppableCell({
   return (
     <td
       ref={setNodeRef}
-      className={`min-w-[165px] border border-slate-200 p-2 align-top transition ${
+      className={`min-w-[200px] border border-slate-200 p-2 align-top transition ${
         isOver
-          ? 'bg-indigo-50 ring-2 ring-indigo-300 ring-inset'
+          ? 'bg-sky-100/80 ring-2 ring-inset ring-sky-500'
           : inMvp
             ? 'bg-emerald-50/20'
             : 'bg-slate-50/40'
       }`}
     >
-      <div className="space-y-1.5">{children}</div>
+      <div className="min-h-[76px] space-y-1.5">{children}</div>
     </td>
   )
 }
 
+const detectCell: CollisionDetection = (args) => {
+  const hits = pointerWithin(args)
+  return hits.length ? hits : closestCenter(args)
+}
+
 export function UsmView({ artifact, busy = false, onUpdate }: Props) {
-  const activities = artifact.activities ?? []
+  const [activities, setActivities] = useState(artifact.activities ?? [])
+  const [activeStoryId, setActiveStoryId] = useState<string | null>(null)
+  const [error, setError] = useState('')
+  useEffect(() => {
+    setActivities(artifact.activities ?? [])
+  }, [artifact.activities])
   const mvpRelease = artifact.mvp_release ?? 1
 
   const [expanded, setExpanded] = useState(false)
@@ -145,6 +160,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
   const [newStoryRelease, setNewStoryRelease] = useState(1)
 
   const sensors = useSensors(
+    useSensor(KeyboardSensor),
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
   )
 
@@ -152,6 +168,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
     a.steps.map((step) => ({ activityId: a.id, step })),
   )
   const allStories = flatSteps.flatMap((x) => x.step.stories)
+  const activeStory = allStories.find((story) => story.id === activeStoryId)
   const mvpStoriesCount = allStories.filter((s) => s.release <= mvpRelease).length
   const maxStoryRelease = allStories.reduce((max, s) => Math.max(max, s.release), 1)
   const releaseCount = Math.max(mvpRelease + 1, maxStoryRelease, 2)
@@ -165,7 +182,16 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
 
   async function saveActivities(nextActivities: Activity[], nextMvp = mvpRelease) {
     if (!onUpdate) return
-    await onUpdate({ activities: nextActivities, mvp_release: nextMvp })
+    setError('')
+    setActivities(nextActivities)
+    try {
+      await onUpdate({ activities: nextActivities, mvp_release: nextMvp })
+      return true
+    } catch {
+      setActivities(activities)
+      setError('Не удалось сохранить карту. Изменения отменены. Попробуйте ещё раз.')
+      return false
+    }
   }
 
   async function handleAddActivity(e: FormEvent) {
@@ -178,7 +204,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
       title: newActivityTitle.trim(),
       steps: [{ id: sid, title: newFirstStepTitle.trim(), stories: [] }],
     }
-    await saveActivities([...activities, created])
+    if (!await saveActivities([...activities, created])) return
     setNewActivityTitle('')
     setNewFirstStepTitle('')
     setAddingActivity(false)
@@ -193,7 +219,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
         ? { ...a, steps: [...a.steps, { id: sid, title: newStepTitle.trim(), stories: [] }] }
         : a,
     )
-    await saveActivities(next)
+    if (!await saveActivities(next)) return
     setNewStepTitle('')
     setAddingStepFor(null)
   }
@@ -215,7 +241,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
           : step,
       ),
     }))
-    await saveActivities(next)
+    if (!await saveActivities(next)) return
     setNewStoryTitle('')
     setNewStoryRelease(1)
     setAddingStoryFor(null)
@@ -223,24 +249,17 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
 
   async function moveStory(storyId: string, targetStepId: string, targetRelease: number) {
     if (!onUpdate || targetRelease < 1) return
-    let moved: Story | null = null
-    const without = activities.map((a) => ({
+    const story = allStories.find((s) => s.id === storyId)
+    const target = flatSteps.find(({ step }) => step.id === targetStepId)?.step
+    if (!story || !target || (target.stories.includes(story) && story.release === targetRelease)) return
+
+    const next = activities.map((a) => ({
       ...a,
       steps: a.steps.map((step) => {
-        const found = step.stories.find((s) => s.id === storyId)
-        if (found) moved = { ...found, release: targetRelease }
-        return { ...step, stories: step.stories.filter((s) => s.id !== storyId) }
+        const stories = step.stories.filter((s) => s.id !== storyId)
+        if (step === target) stories.push({ ...story, release: targetRelease })
+        return { ...step, stories }
       }),
-    }))
-    if (!moved) return
-    const storyToInsert = moved
-    const next = without.map((a) => ({
-      ...a,
-      steps: a.steps.map((step) =>
-        step.id === targetStepId
-          ? { ...step, stories: [...step.stories, storyToInsert] }
-          : step,
-      ),
     }))
     await saveActivities(next)
   }
@@ -258,6 +277,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
   }
 
   function handleDragEnd(event: DragEndEvent) {
+    setActiveStoryId(null)
     const { active, over } = event
     if (!over) return
     const [targetStepId, releaseStr] = String(over.id).split('::')
@@ -268,7 +288,8 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
 
   const renderBoard = (isWide: boolean) => (
     <div className="space-y-3 text-sm">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
+      {error && <p role="alert" className="text-rose-700">{error}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-slate-600">
         <span>
           Активностей: {activities.length} · Шагов: {flatSteps.length} · В MVP:{' '}
           <strong>{mvpStoriesCount}</strong> из {allStories.length}
@@ -284,7 +305,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                 onChange={(e) =>
                   void saveActivities(activities, Math.max(1, Number(e.target.value)))
                 }
-                className="rounded border border-slate-300 bg-white px-1.5 py-0.5 text-xs"
+                className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm"
               >
                 {Array.from({ length: Math.max(releaseCount, 3) }, (_, i) => i + 1).map(
                   (r) => (
@@ -301,7 +322,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
               type="button"
               disabled={busy}
               onClick={() => setAddingActivity((v) => !v)}
-              className="rounded border border-indigo-200 bg-indigo-50 px-2 py-0.5 text-xs font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
+              className="rounded border border-indigo-200 bg-indigo-50 px-2.5 py-1.5 text-sm font-medium text-indigo-700 hover:bg-indigo-100 disabled:opacity-40"
             >
               + Активность
             </button>
@@ -310,7 +331,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
             <button
               type="button"
               onClick={() => setExpanded((v) => !v)}
-              className="rounded border border-slate-300 bg-white px-2 py-0.5 text-xs text-slate-700 hover:bg-slate-50"
+              className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-sm text-slate-700 hover:bg-slate-50"
             >
               {isWide ? 'Свернуть' : 'Развернуть карту ⤢'}
             </button>
@@ -320,7 +341,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
 
       {flatSteps.length > 0 && (
         <div
-          className={`rounded-lg px-3 py-2 text-xs ${
+          className={`rounded-lg px-3 py-2 text-sm ${
             mvpComplete
               ? 'border border-emerald-200 bg-emerald-50 text-emerald-900'
               : 'border border-amber-200 bg-amber-50 text-amber-900'
@@ -342,7 +363,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
       {addingActivity && onUpdate && (
         <form
           onSubmit={(e) => void handleAddActivity(e)}
-          className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-xs"
+          className="space-y-2 rounded-lg border border-indigo-200 bg-indigo-50/40 p-3 text-sm"
         >
           <p className="font-medium text-indigo-900">Новая активность и первый шаг</p>
           <input
@@ -365,14 +386,14 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
             <button
               type="submit"
               disabled={busy || !newActivityTitle.trim() || !newFirstStepTitle.trim()}
-              className="rounded bg-indigo-600 px-3 py-1 font-medium text-white disabled:opacity-40"
+              className="rounded bg-indigo-600 px-3 py-1.5 font-medium text-white disabled:opacity-40"
             >
               Добавить
             </button>
             <button
               type="button"
               onClick={() => setAddingActivity(false)}
-              className="rounded border border-slate-300 bg-white px-3 py-1 text-slate-600"
+              className="rounded border border-slate-300 bg-white px-3 py-1.5 text-slate-600"
             >
               Отмена
             </button>
@@ -383,7 +404,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
       {addingStepFor && onUpdate && (
         <form
           onSubmit={(e) => void handleAddStep(e)}
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-xs"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-slate-200 bg-slate-50 p-2.5 text-sm"
         >
           <input
             required
@@ -391,19 +412,19 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
             onChange={(e) => setNewStepTitle(e.target.value)}
             disabled={busy}
             placeholder="Название нового шага пользователя"
-            className="min-w-[180px] flex-1 rounded border border-slate-300 bg-white px-2 py-1"
+            className="min-w-[180px] flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5"
           />
           <button
             type="submit"
             disabled={busy || !newStepTitle.trim()}
-            className="rounded bg-indigo-600 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+            className="rounded bg-indigo-600 px-2.5 py-1.5 font-medium text-white disabled:opacity-40"
           >
             Добавить шаг
           </button>
           <button
             type="button"
             onClick={() => setAddingStepFor(null)}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-600"
+            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-600"
           >
             Отмена
           </button>
@@ -413,7 +434,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
       {addingStoryFor && onUpdate && (
         <form
           onSubmit={(e) => void handleAddStory(e)}
-          className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 text-xs"
+          className="flex flex-wrap items-center gap-2 rounded-lg border border-emerald-200 bg-emerald-50/50 p-2.5 text-sm"
         >
           <input
             required
@@ -421,14 +442,14 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
             onChange={(e) => setNewStoryTitle(e.target.value)}
             disabled={busy}
             placeholder="Пользовательская история"
-            className="min-w-[180px] flex-1 rounded border border-slate-300 bg-white px-2 py-1"
+            className="min-w-[180px] flex-1 rounded border border-slate-300 bg-white px-2.5 py-1.5"
           />
           <select
             aria-label="Релиз новой истории"
             value={newStoryRelease}
             onChange={(e) => setNewStoryRelease(Number(e.target.value))}
             disabled={busy}
-            className="rounded border border-slate-300 bg-white px-2 py-1"
+            className="rounded border border-slate-300 bg-white px-2.5 py-1.5"
           >
             {releases.map((r) => (
               <option key={r} value={r}>
@@ -440,14 +461,14 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
           <button
             type="submit"
             disabled={busy || !newStoryTitle.trim()}
-            className="rounded bg-emerald-600 px-2.5 py-1 font-medium text-white disabled:opacity-40"
+            className="rounded bg-emerald-600 px-2.5 py-1.5 font-medium text-white disabled:opacity-40"
           >
             Добавить историю
           </button>
           <button
             type="button"
             onClick={() => setAddingStoryFor(null)}
-            className="rounded border border-slate-300 bg-white px-2 py-1 text-slate-600"
+            className="rounded border border-slate-300 bg-white px-2.5 py-1.5 text-slate-600"
           >
             Отмена
           </button>
@@ -455,30 +476,37 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
       )}
 
       {activities.length === 0 ? (
-        <div className="rounded-lg border border-dashed border-slate-300 p-4 text-xs text-slate-500">
+        <div className="rounded-lg border border-dashed border-slate-300 p-4 text-sm text-slate-500">
           <p className="font-medium text-slate-700">Карта историй пока пуста</p>
           <p className="mt-1">
             Опишите в чате основной сценарий пользователя — тренер соберёт скелет (активности и шаги), разложит истории по релизам и проведёт линию MVP.
           </p>
         </div>
       ) : (
-        <DndContext sensors={sensors} onDragEnd={handleDragEnd}>
+        <DndContext
+          sensors={sensors}
+          collisionDetection={detectCell}
+          autoScroll
+          onDragStart={({ active }) => setActiveStoryId(String(active.id))}
+          onDragCancel={() => setActiveStoryId(null)}
+          onDragEnd={handleDragEnd}
+        >
           <div className="overflow-x-auto rounded-lg border border-slate-200 bg-white">
             <table className="w-full border-collapse text-left">
               <thead>
                 <tr>
-                  <th className="sticky left-0 z-10 w-24 border border-slate-200 bg-indigo-950 px-2.5 py-2 text-[11px] font-semibold tracking-wide text-indigo-100 uppercase">
+                  <th className="sticky left-0 z-10 w-28 min-w-28 whitespace-nowrap border border-slate-200 bg-indigo-950 px-2.5 py-2 text-xs font-semibold tracking-wide text-indigo-100 uppercase">
                     Активность
                   </th>
                   {activities.map((activity) => (
                     <th
                       key={activity.id}
                       colSpan={Math.max(1, activity.steps.length)}
-                      className="border border-indigo-200 bg-indigo-600 px-3 py-2 text-xs font-semibold text-white"
+                      className="border border-indigo-200 bg-indigo-600 px-3 py-2 text-sm font-semibold text-white"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <span>
-                          <span className="mr-1.5 font-mono text-[10px] text-indigo-200">
+                          <span className="mr-1.5 font-mono text-xs text-indigo-200">
                             {activity.id}
                           </span>
                           {activity.title}
@@ -491,7 +519,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                               setAddingStepFor(activity.id)
                               setNewStepTitle('')
                             }}
-                            className="shrink-0 rounded bg-indigo-500 px-1.5 py-0.5 text-[10px] font-medium text-white hover:bg-indigo-400 disabled:opacity-40"
+                            className="shrink-0 rounded bg-indigo-500 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-400 disabled:opacity-40"
                           >
                             + Шаг
                           </button>
@@ -501,7 +529,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                   ))}
                 </tr>
                 <tr>
-                  <th className="sticky left-0 z-10 w-24 border border-slate-200 bg-slate-100 px-2.5 py-2 text-[11px] font-semibold tracking-wide text-slate-600 uppercase">
+                  <th className="sticky left-0 z-10 w-28 min-w-28 whitespace-nowrap border border-slate-200 bg-slate-100 px-2.5 py-2 text-xs font-semibold tracking-wide text-slate-600 uppercase">
                     Шаг пути
                   </th>
                   {activities.flatMap((activity) =>
@@ -511,11 +539,11 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                         return (
                           <th
                             key={step.id}
-                            className="min-w-[165px] border border-slate-200 bg-slate-50 px-2.5 py-2 align-top text-xs font-semibold text-slate-800"
+                            className="min-w-[200px] border border-slate-200 bg-slate-50 px-2.5 py-2 align-top text-sm font-semibold text-slate-800"
                           >
                             <div className="flex items-start justify-between gap-1">
                               <div>
-                                <span className="mr-1 font-mono text-[10px] font-normal text-slate-400">
+                                <span className="mr-1 font-mono text-xs font-normal text-slate-400">
                                   {step.id}
                                 </span>
                                 <span>{step.title}</span>
@@ -523,7 +551,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                               {!hasMvp && (
                                 <span
                                   title="В этом шаге нет истории для MVP"
-                                  className="shrink-0 rounded bg-amber-100 px-1 text-[10px] text-amber-800"
+                                  className="shrink-0 rounded bg-amber-100 px-1 text-xs text-amber-800"
                                 >
                                   нет MVP
                                 </span>
@@ -538,7 +566,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                                   setNewStoryTitle('')
                                   setNewStoryRelease(1)
                                 }}
-                                className="mt-1.5 text-[11px] font-normal text-indigo-600 hover:underline disabled:opacity-40"
+                                className="mt-1.5 text-sm font-normal text-indigo-600 hover:underline disabled:opacity-40"
                               >
                                 + История
                               </button>
@@ -549,7 +577,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                     ) : (
                       <th
                         key={`${activity.id}-empty`}
-                        className="border border-slate-200 bg-slate-50 px-2.5 py-2 text-xs font-normal text-slate-400"
+                        className="border border-slate-200 bg-slate-50 px-2.5 py-2 text-sm font-normal text-slate-400"
                       >
                         Нет шагов
                       </th>
@@ -563,7 +591,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                   const row = (
                     <tr key={`rel-${release}`}>
                       <th
-                        className={`sticky left-0 z-10 w-24 border border-slate-200 px-2.5 py-2 align-top text-xs font-semibold ${
+                        className={`sticky left-0 z-10 w-28 min-w-28 whitespace-nowrap border border-slate-200 px-2.5 py-2 align-top text-sm font-semibold ${
                           inMvp
                             ? 'bg-emerald-50 text-emerald-900'
                             : 'bg-slate-50 text-slate-600'
@@ -571,7 +599,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                       >
                         <div>Релиз {release}</div>
                         {inMvp && (
-                          <span className="mt-0.5 inline-block rounded bg-emerald-200/70 px-1.5 py-0.5 text-[10px] font-medium text-emerald-900">
+                          <span className="mt-0.5 inline-block rounded bg-emerald-200/70 px-1.5 py-0.5 text-xs font-medium text-emerald-900">
                             MVP
                           </span>
                         )}
@@ -630,7 +658,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                       <tr key="mvp-divider">
                         <td
                           colSpan={colCount}
-                          className="border-y-2 border-dashed border-emerald-500 bg-emerald-50/60 px-3 py-1 text-center text-[11px] font-semibold text-emerald-800"
+                          className="border-y-2 border-dashed border-emerald-500 bg-emerald-50/60 px-3 py-2 text-center text-sm font-semibold text-emerald-800"
                         >
                           ▲ Линия MVP (Релиз ≤ {mvpRelease}) — минимальный сквозной сценарий · ▼
                           Следующие релизы
@@ -644,10 +672,18 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
             </table>
           </div>
           {onUpdate && (
-            <p className="text-[11px] text-slate-400">
+            <p className="text-xs text-slate-400">
               Перетаскивайте карточки между шагами и релизами или используйте стрелки ↑ / ↓ на карточке.
             </p>
           )}
+          <DragOverlay dropAnimation={null}>
+            {activeStory && (
+              <div className="rotate-[1deg] cursor-grabbing rounded-md bg-white p-2.5 text-sm wrap-anywhere shadow-xl ring-2 ring-sky-500">
+                <span className="font-mono text-xs text-slate-500">{activeStory.id}</span>
+                <p className="mt-1 font-medium">{activeStory.title}</p>
+              </div>
+            )}
+          </DragOverlay>
         </DndContext>
       )}
     </div>
@@ -655,7 +691,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
 
   return (
     <>
-      {renderBoard(false)}
+      {!expanded && renderBoard(false)}
       {expanded && (
         <div
           role="dialog"
@@ -671,7 +707,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
               <button
                 type="button"
                 onClick={() => setExpanded(false)}
-                className="rounded-lg border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 px-3 py-1.5 text-sm font-medium text-slate-700 hover:bg-slate-50"
               >
                 Закрыть ✕
               </button>

@@ -58,14 +58,14 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
         {messages.map((m) =>
           m.role === 'user' ? (
             <div key={m.id} className="flex justify-end">
-              <div className="max-w-[75%] rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2.5 whitespace-pre-wrap text-white">
+              <div className="max-w-[75%] text-base leading-relaxed wrap-anywhere rounded-2xl rounded-br-sm bg-indigo-600 px-4 py-2.5 whitespace-pre-wrap text-white">
                 {m.content}
               </div>
             </div>
           ) : (
             <div key={m.id} className="flex flex-col items-start gap-1">
-              <span className="px-1 text-xs text-slate-400">{botName}</span>
-              <div className={`markdown max-w-[75%] rounded-2xl rounded-bl-sm px-4 py-2.5 ${botBubble}`}>
+              <span className="px-1 text-sm text-slate-400">{botName}</span>
+              <div className={`markdown max-w-[75%] text-base leading-relaxed wrap-anywhere rounded-2xl rounded-bl-sm px-4 py-2.5 ${botBubble}`}>
                 <ReactMarkdown>{m.content}</ReactMarkdown>
               </div>
             </div>
@@ -87,7 +87,7 @@ export function Chat({ messages, sending, error, onSend, respondent = false, pla
             onKeyDown={onKeyDown}
             rows={2}
             placeholder={placeholder ?? 'Сообщение (Enter — отправить)'}
-            className="flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none"
+            className="min-w-0 flex-1 resize-none rounded-lg border border-slate-300 px-3 py-2 focus:border-indigo-500 focus:outline-none"
           />
           <button
             onClick={send}
