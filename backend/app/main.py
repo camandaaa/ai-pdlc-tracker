@@ -5,7 +5,12 @@ from pydantic import ValidationError
 from sqlmodel import Session, select
 
 from app import orchestrator, change_sets, metrics as team_metrics
-from app.artifacts import update, ArtifactError
+from app.artifacts import (
+    ArtifactError,
+    is_operational_backlog_update,
+    update,
+    validate_sprint_against_backlog,
+)
 from app.revisions import bump, revision, ConflictError
 from fastapi.responses import JSONResponse
 from app.config import PRODUCT_SLUG
@@ -240,14 +245,19 @@ def update_artifact(
     type_: str, data: dict, project: Project = Depends(get_project), session: Session = Depends(get_session)
 ):
     check_artifact_type(type_)
+    all_artifacts = orchestrator.get_artifacts(session, project.id)
+    current = all_artifacts.get(type_, {})
     try:
-        current = orchestrator.get_artifacts(session, project.id).get(type_, {})
         validated = update(type_, current, data)
         if type_ == "goals":
             validated = change_sets.reset_goal_scores(validated, current)
+        elif type_ == "sprint":
+            validate_sprint_against_backlog(validated, all_artifacts.get("backlog"))
     except ValidationError as e:
         raise HTTPException(422, e.errors(include_url=False))
-    bump(session, project.id, revision(session, project.id))
+    operational = type_ == "sprint" or (type_ == "backlog" and is_operational_backlog_update(current, validated))
+    if not operational:
+        bump(session, project.id, revision(session, project.id))
     orchestrator.save_artifact(session, project.id, type_, validated)
     session.commit()
     return validated
@@ -327,7 +337,6 @@ def close_sprint(
     sprint = artifacts.get("sprint", {})
     if not str(sprint.get("goal", "")).strip() and not sprint.get("item_ids"):
         raise HTTPException(400, "Текущий спринт пуст: нечего завершать")
-    bump(session, project.id, revision(session, project.id))
     record, next_sprint = team_metrics.close_current_sprint(
         session,
         project.id,

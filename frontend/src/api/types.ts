@@ -210,7 +210,7 @@ export interface ChangeSet {
   summary: string
   base_revision: number
   changes: {
-    artifact_type: 'goals' | 'canvas' | 'backlog'
+    artifact_type: 'goals' | 'canvas' | 'usm' | 'backlog'
     before: Record<string, unknown>
     after: Record<string, unknown>
     reason: string

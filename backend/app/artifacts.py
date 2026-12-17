@@ -26,6 +26,16 @@ def merge_objects(old: dict, patch: dict) -> dict:
     return result
 
 
+def usm_story_ids(data: dict) -> set[str]:
+    return {
+        story["id"]
+        for activity in data.get("activities", [])
+        for step in activity.get("steps", [])
+        for story in step.get("stories", [])
+        if story.get("id")
+    }
+
+
 def _validate_usm(data: dict) -> None:
     if data.get("mvp_release", 1) < 1:
         raise ArtifactError("Номер релиза MVP должен быть >= 1")
@@ -67,6 +77,35 @@ def _validate_sprint(data: dict) -> None:
     cleaned = [str(x).strip() for x in item_ids]
     if any(not x for x in cleaned) or len(cleaned) != len(set(cleaned)):
         raise ArtifactError("ID задач в спринте должны быть непустыми и уникальными")
+
+
+def validate_sprint_against_backlog(sprint_data: dict, backlog_data: dict | None) -> None:
+    item_ids = sprint_data.get("item_ids", [])
+    if not item_ids:
+        return
+    backlog_items = (backlog_data or {}).get("items", [])
+    by_id = {item["id"]: item for item in backlog_items if item.get("id")}
+    for item_id in item_ids:
+        item = by_id.get(item_id)
+        if item is None:
+            raise ArtifactError(
+                f"Задача «{item_id}» не найдена в бэклоге. В спринт можно включать только существующие задачи бэклога."
+            )
+        if item.get("priority") == "wont":
+            raise ArtifactError(
+                f"Задача «{item_id}» имеет приоритет wont и не должна попадать в спринт."
+            )
+
+
+def is_operational_backlog_update(before: dict, after: dict) -> bool:
+    """True when only operational execution fields (status, dod_checks) changed on existing items."""
+    operational = {"status", "dod_checks"}
+    old_items = normalize("backlog", before)["items"] if before else []
+    new_items = after.get("items", [])
+    if not old_items or len(old_items) != len(new_items):
+        return False
+    strip = lambda items: [{k: v for k, v in item.items() if k not in operational} for item in items]
+    return strip(old_items) == strip(new_items)
 
 
 def _coerce_patch(type_: str, patch: dict) -> dict:
@@ -130,6 +169,12 @@ def update(type_: str, current: dict, patch: dict, *, from_agent: bool = False) 
         normalized["insights"] = previous + [i for i in normalized["insights"] if key(i) not in known]
     if type_ == "usm":
         _validate_usm(normalized)
+        if from_agent:
+            old_story_ids = usm_story_ids(current)
+            if not old_story_ids.issubset(usm_story_ids(normalized)):
+                raise ArtifactError(
+                    "Нельзя молча удалить существующие истории USM. Сохраните их ID; неактуальные истории перенесите в более поздний релиз."
+                )
     elif type_ == "backlog":
         if from_agent:
             # A generated patch cannot sign off its own review, including via change sets.

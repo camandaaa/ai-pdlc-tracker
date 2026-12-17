@@ -159,6 +159,11 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
   const [newStoryTitle, setNewStoryTitle] = useState('')
   const [newStoryRelease, setNewStoryRelease] = useState(1)
 
+  const [editingActivityId, setEditingActivityId] = useState<string | null>(null)
+  const [activityTitleDraft, setActivityTitleDraft] = useState('')
+  const [editingStepId, setEditingStepId] = useState<string | null>(null)
+  const [stepTitleDraft, setStepTitleDraft] = useState('')
+
   const sensors = useSensors(
     useSensor(KeyboardSensor),
     useSensor(PointerSensor, { activationConstraint: { distance: 6 } }),
@@ -274,6 +279,49 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
       })),
     }))
     await saveActivities(next)
+  }
+
+  async function saveActivityTitle(e: FormEvent, activityId: string) {
+    e.preventDefault()
+    const title = activityTitleDraft.trim()
+    if (!onUpdate || !title) return
+    const next = activities.map((a) => (a.id === activityId ? { ...a, title } : a))
+    if (!(await saveActivities(next))) return
+    setEditingActivityId(null)
+    setActivityTitleDraft('')
+  }
+
+  async function deleteActivity(activityId: string) {
+    if (!onUpdate) return
+    const next = activities.filter((a) => a.id !== activityId)
+    if (!(await saveActivities(next))) return
+    if (editingActivityId === activityId) setEditingActivityId(null)
+    if (addingStepFor === activityId) setAddingStepFor(null)
+  }
+
+  async function saveStepTitle(e: FormEvent, stepId: string) {
+    e.preventDefault()
+    const title = stepTitleDraft.trim()
+    if (!onUpdate || !title) return
+    const next = activities.map((a) => ({
+      ...a,
+      steps: a.steps.map((step) => (step.id === stepId ? { ...step, title } : step)),
+    }))
+    if (!(await saveActivities(next))) return
+    setEditingStepId(null)
+    setStepTitleDraft('')
+  }
+
+  async function deleteStep(activityId: string, stepId: string) {
+    if (!onUpdate) return
+    const next = activities.map((a) =>
+      a.id === activityId
+        ? { ...a, steps: a.steps.filter((step) => step.id !== stepId) }
+        : a,
+    )
+    if (!(await saveActivities(next))) return
+    if (editingStepId === stepId) setEditingStepId(null)
+    if (addingStoryFor === stepId) setAddingStoryFor(null)
   }
 
   function handleDragEnd(event: DragEndEvent) {
@@ -504,27 +552,84 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                       colSpan={Math.max(1, activity.steps.length)}
                       className="border border-indigo-200 bg-indigo-600 px-3 py-2 text-sm font-semibold text-white"
                     >
-                      <div className="flex items-center justify-between gap-2">
-                        <span>
-                          <span className="mr-1.5 font-mono text-xs text-indigo-200">
-                            {activity.id}
-                          </span>
-                          {activity.title}
-                        </span>
-                        {onUpdate && (
+                      {editingActivityId === activity.id ? (
+                        <form
+                          onSubmit={(e) => void saveActivityTitle(e, activity.id)}
+                          className="flex items-center gap-1.5"
+                        >
+                          <input
+                            aria-label={`Новое название активности ${activity.id}`}
+                            value={activityTitleDraft}
+                            onChange={(e) => setActivityTitleDraft(e.target.value)}
+                            disabled={busy}
+                            autoFocus
+                            className="min-w-0 flex-1 rounded bg-white px-2 py-1 text-sm font-normal text-slate-900"
+                          />
+                          <button
+                            type="submit"
+                            disabled={busy || !activityTitleDraft.trim()}
+                            aria-label={`Сохранить название активности ${activity.id}`}
+                            className="rounded bg-emerald-500 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-400 disabled:opacity-40"
+                          >
+                            ✓
+                          </button>
                           <button
                             type="button"
-                            disabled={busy}
-                            onClick={() => {
-                              setAddingStepFor(activity.id)
-                              setNewStepTitle('')
-                            }}
-                            className="shrink-0 rounded bg-indigo-500 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-indigo-400 disabled:opacity-40"
+                            onClick={() => setEditingActivityId(null)}
+                            aria-label="Отменить переименование активности"
+                            className="rounded bg-indigo-500 px-2 py-1 text-xs text-white hover:bg-indigo-400"
                           >
-                            + Шаг
+                            ✕
                           </button>
-                        )}
-                      </div>
+                        </form>
+                      ) : (
+                        <div className="flex items-center justify-between gap-2">
+                          <span>
+                            <span className="mr-1.5 font-mono text-xs text-indigo-200">
+                              {activity.id}
+                            </span>
+                            {activity.title}
+                          </span>
+                          {onUpdate && (
+                            <div className="flex shrink-0 items-center gap-1">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setEditingActivityId(activity.id)
+                                  setActivityTitleDraft(activity.title)
+                                }}
+                                title="Переименовать активность"
+                                aria-label={`Переименовать активность ${activity.title}`}
+                                className="rounded bg-indigo-500/80 px-2 py-1 text-xs font-medium text-white hover:bg-indigo-400 disabled:opacity-40"
+                              >
+                                ✎
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => void deleteActivity(activity.id)}
+                                title="Удалить активность"
+                                aria-label={`Удалить активность ${activity.title}`}
+                                className="rounded bg-indigo-500/80 px-2 py-1 text-xs font-medium text-white hover:bg-rose-500 disabled:opacity-40"
+                              >
+                                ✕
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => {
+                                  setAddingStepFor(activity.id)
+                                  setNewStepTitle('')
+                                }}
+                                className="rounded bg-indigo-500 px-2.5 py-1 text-xs font-medium text-white hover:bg-indigo-400 disabled:opacity-40"
+                              >
+                                + Шаг
+                              </button>
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </th>
                   ))}
                 </tr>
@@ -541,23 +646,84 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                             key={step.id}
                             className="min-w-[200px] border border-slate-200 bg-slate-50 px-2.5 py-2 align-top text-sm font-semibold text-slate-800"
                           >
-                            <div className="flex items-start justify-between gap-1">
-                              <div>
-                                <span className="mr-1 font-mono text-xs font-normal text-slate-400">
-                                  {step.id}
-                                </span>
-                                <span>{step.title}</span>
-                              </div>
-                              {!hasMvp && (
-                                <span
-                                  title="В этом шаге нет истории для MVP"
-                                  className="shrink-0 rounded bg-amber-100 px-1 text-xs text-amber-800"
+                            {editingStepId === step.id ? (
+                              <form
+                                onSubmit={(e) => void saveStepTitle(e, step.id)}
+                                className="flex items-center gap-1"
+                              >
+                                <input
+                                  aria-label={`Новое название шага ${step.id}`}
+                                  value={stepTitleDraft}
+                                  onChange={(e) => setStepTitleDraft(e.target.value)}
+                                  disabled={busy}
+                                  autoFocus
+                                  className="min-w-0 flex-1 rounded border border-slate-300 bg-white px-2 py-1 text-sm font-normal text-slate-900"
+                                />
+                                <button
+                                  type="submit"
+                                  disabled={busy || !stepTitleDraft.trim()}
+                                  aria-label={`Сохранить название шага ${step.id}`}
+                                  className="rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
                                 >
-                                  нет MVP
-                                </span>
-                              )}
-                            </div>
-                            {onUpdate && (
+                                  ✓
+                                </button>
+                                <button
+                                  type="button"
+                                  onClick={() => setEditingStepId(null)}
+                                  aria-label="Отменить переименование шага"
+                                  className="rounded border border-slate-300 bg-white px-2 py-1 text-xs text-slate-600"
+                                >
+                                  ✕
+                                </button>
+                              </form>
+                            ) : (
+                              <div className="flex items-start justify-between gap-1">
+                                <div>
+                                  <span className="mr-1 font-mono text-xs font-normal text-slate-400">
+                                    {step.id}
+                                  </span>
+                                  <span>{step.title}</span>
+                                </div>
+                                <div className="flex shrink-0 items-center gap-1">
+                                  {!hasMvp && (
+                                    <span
+                                      title="В этом шаге нет истории для MVP"
+                                      className="rounded bg-amber-100 px-1.5 py-0.5 text-xs text-amber-800"
+                                    >
+                                      нет MVP
+                                    </span>
+                                  )}
+                                  {onUpdate && (
+                                    <>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => {
+                                          setEditingStepId(step.id)
+                                          setStepTitleDraft(step.title)
+                                        }}
+                                        title="Переименовать шаг"
+                                        aria-label={`Переименовать шаг ${step.title}`}
+                                        className="rounded px-1.5 py-0.5 text-xs font-normal text-slate-500 hover:bg-slate-200 hover:text-indigo-700 disabled:opacity-40"
+                                      >
+                                        ✎
+                                      </button>
+                                      <button
+                                        type="button"
+                                        disabled={busy}
+                                        onClick={() => void deleteStep(activity.id, step.id)}
+                                        title="Удалить шаг"
+                                        aria-label={`Удалить шаг ${step.title}`}
+                                        className="rounded px-1.5 py-0.5 text-xs font-normal text-slate-500 hover:bg-rose-100 hover:text-rose-700 disabled:opacity-40"
+                                      >
+                                        ✕
+                                      </button>
+                                    </>
+                                  )}
+                                </div>
+                              </div>
+                            )}
+                            {onUpdate && editingStepId !== step.id && (
                               <button
                                 type="button"
                                 disabled={busy}

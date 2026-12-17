@@ -276,6 +276,10 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
               ? { ...p, artifacts: { ...p.artifacts, [res.stage]: res.artifact } }
               : p,
           )
+          if (res.stage === 'usm' || res.stage === 'backlog') {
+            const fresh = await api.getProject(projectId).catch(() => null)
+            if (mounted.current && fresh) setProject(fresh)
+          }
         }
       }
       return true
@@ -311,6 +315,10 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
         p ? { ...p, artifacts: { ...p.artifacts, [targetType]: updated } } : p,
       )
       if (targetType === 'goals') setReadyForNext(false)
+      if (targetType === 'usm' || targetType === 'backlog') {
+        const freshProject = await api.getProject(projectId).catch(() => null)
+        if (mounted.current && freshProject) setProject(freshProject)
+      }
       if (targetType === 'backlog' || targetType === 'sprint') {
         const fresh = await api.getMetrics(projectId).catch(() => null)
         if (mounted.current && fresh) setMetrics(fresh)

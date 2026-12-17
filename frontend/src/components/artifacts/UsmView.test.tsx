@@ -99,4 +99,65 @@ it('moves across steps and releases immediately and rolls back a failed save', a
   fail()
   expect(await screen.findByRole('alert')).toBeTruthy()
   expect(story()).toBe(original)
+  // Let dnd-kit PointerSensor's 50ms document click-suppressor detach before subsequent tests
+  await new Promise((resolve) => setTimeout(resolve, 60))
+})
+
+it('renames and deletes steps and activities inline', async () => {
+  const onUpdate = vi.fn().mockResolvedValue(undefined)
+  render(<UsmView artifact={sample} onUpdate={onUpdate} />)
+
+  // Rename step s1
+  fireEvent.click(screen.getByLabelText('Переименовать шаг Открывает расписание'))
+  fireEvent.change(screen.getByLabelText('Новое название шага s1'), {
+    target: { value: 'Проверяет пары на сегодня' },
+  })
+  fireEvent.click(screen.getByLabelText('Сохранить название шага s1'))
+  await waitFor(() =>
+    expect(onUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        activities: [
+          expect.objectContaining({
+            steps: expect.arrayContaining([
+              expect.objectContaining({ id: 's1', title: 'Проверяет пары на сегодня' }),
+            ]),
+          }),
+        ],
+      }),
+    ),
+  )
+
+  // Delete step s2
+  fireEvent.click(screen.getByLabelText('Удалить шаг Находит этаж'))
+  await waitFor(() =>
+    expect(onUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activities: [
+          expect.objectContaining({
+            steps: [expect.objectContaining({ id: 's1' })],
+          }),
+        ],
+      }),
+    ),
+  )
+
+  // Rename activity a1
+  fireEvent.click(screen.getByLabelText('Переименовать активность Поиск аудитории'))
+  fireEvent.change(screen.getByLabelText('Новое название активности a1'), {
+    target: { value: 'Навигация по корпусу' },
+  })
+  fireEvent.click(screen.getByLabelText('Сохранить название активности a1'))
+  await waitFor(() =>
+    expect(onUpdate).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        activities: [expect.objectContaining({ id: 'a1', title: 'Навигация по корпусу' })],
+      }),
+    ),
+  )
+
+  // Delete activity a1
+  fireEvent.click(screen.getByLabelText('Удалить активность Навигация по корпусу'))
+  await waitFor(() =>
+    expect(onUpdate).toHaveBeenLastCalledWith(expect.objectContaining({ activities: [] })),
+  )
 })

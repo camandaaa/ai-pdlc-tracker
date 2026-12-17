@@ -6,7 +6,7 @@ from app import metrics as team_metrics
 from app.agents import get_agent
 from app.agents.base import ProjectContext
 from app.models import Artifact, Member, Message, Project, ResearchSource, now
-from app.artifacts import normalize
+from app.artifacts import normalize, usm_story_ids
 from app.revisions import bump, revision
 from app.schemas import ChatIn, ChatOut
 from app.stages import CEREMONIES, STAGE_KEYS, first_substep, get_stage, next_position
@@ -15,6 +15,46 @@ from app.stages import CEREMONIES, STAGE_KEYS, first_substep, get_stage, next_po
 def get_artifacts(session: Session, project_id: int) -> dict[str, dict]:
     rows = session.exec(select(Artifact).where(Artifact.project_id == project_id)).all()
     return {a.type: normalize(a.type, a.data) for a in rows}
+
+
+def _reconcile_links(session: Session, project_id: int, type_: str, data: dict) -> None:
+    """Keep cross-artifact references consistent in the same DB transaction."""
+    if type_ == "usm":
+        valid_stories = usm_story_ids(data)
+        backlog_row = session.exec(
+            select(Artifact).where(Artifact.project_id == project_id, Artifact.type == "backlog")
+        ).first()
+        if backlog_row is None:
+            return
+        backlog = normalize("backlog", backlog_row.data)
+        changed = False
+        for item in backlog["items"]:
+            sid = item.get("story_id")
+            if sid and sid not in valid_stories:
+                item["story_id"] = None
+                changed = True
+        if changed:
+            backlog_row.data = backlog
+            backlog_row.updated_at = now()
+            session.add(backlog_row)
+    elif type_ == "backlog":
+        active_ids = {
+            item["id"]
+            for item in data.get("items", [])
+            if item.get("id") and item.get("priority") != "wont"
+        }
+        sprint_row = session.exec(
+            select(Artifact).where(Artifact.project_id == project_id, Artifact.type == "sprint")
+        ).first()
+        if sprint_row is None:
+            return
+        sprint = normalize("sprint", sprint_row.data)
+        cleaned = [iid for iid in sprint["item_ids"] if iid in active_ids]
+        if cleaned != sprint["item_ids"]:
+            sprint["item_ids"] = cleaned
+            sprint_row.data = sprint
+            sprint_row.updated_at = now()
+            session.add(sprint_row)
 
 
 def save_artifact(session: Session, project_id: int, type_: str, data: dict) -> None:
@@ -29,6 +69,7 @@ def save_artifact(session: Session, project_id: int, type_: str, data: dict) -> 
     row.data = data
     row.updated_at = now()
     session.add(row)
+    _reconcile_links(session, project_id, type_, data)
 
 
 def get_history(session: Session, project_id: int, stage: str, substep: str | None) -> list[Message]:
@@ -79,7 +120,8 @@ def handle_chat(session: Session, project: Project, body: ChatIn) -> ChatOut:
     ctx = build_context(session, project, history, include_metrics=bool(body.ceremony))
     result = agent.run(ctx, body.message, body.mode)  # LLMError уходит наверх, ничего не сохранив
 
-    bump(session, project.id, expected)
+    if not body.ceremony:
+        bump(session, project.id, expected)
     session.add(Message(project_id=project.id, stage=stage, substep=substep, role="user", content=body.message))
     session.add(
         Message(
