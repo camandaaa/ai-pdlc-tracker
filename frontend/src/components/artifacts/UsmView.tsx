@@ -14,6 +14,7 @@ import {
   type DragEndEvent,
 } from '@dnd-kit/core'
 import type { Activity, Story, StoryStep, UsmArtifact } from '../../api/types'
+import { CheckIcon } from '../Icons'
 
 interface Props {
   artifact: Partial<UsmArtifact>
@@ -404,7 +405,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
           }`}
         >
           {mvpComplete ? (
-            <span>✓ Сквозной MVP-срез (Релиз ≤ {mvpRelease}) покрывает все шаги пути.</span>
+            <span><CheckIcon /> Сквозной MVP-срез (Релиз ≤ {mvpRelease}) покрывает все шаги пути.</span>
           ) : flatSteps.length < 2 ? (
             <span>⚠ Добавьте минимум 2 шага пути, чтобы получился сквозной сценарий.</span>
           ) : (
@@ -579,7 +580,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                             aria-label={`Сохранить название активности ${activity.id}`}
                             className="rounded bg-emerald-500 px-2 py-1 text-xs font-medium text-white hover:bg-emerald-400 disabled:opacity-40"
                           >
-                            ✓
+                            <CheckIcon />
                           </button>
                           <button
                             type="button"
@@ -673,7 +674,7 @@ export function UsmView({ artifact, busy = false, onUpdate }: Props) {
                                   aria-label={`Сохранить название шага ${step.id}`}
                                   className="rounded bg-indigo-600 px-2 py-1 text-xs font-medium text-white hover:bg-indigo-500 disabled:opacity-40"
                                 >
-                                  ✓
+                                  <CheckIcon />
                                 </button>
                                 <button
                                   type="button"
