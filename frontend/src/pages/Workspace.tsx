@@ -12,6 +12,7 @@ import type {
 } from '../api/types'
 import { ArtifactPanel } from '../components/artifacts/ArtifactPanel'
 import { Chat, type ChatMessage, type ChatStarter } from '../components/Chat'
+import { MenuIcon } from '../components/Icons'
 import { ModeToggle } from '../components/ModeToggle'
 import { ProjectChanges } from '../components/ProjectChanges'
 import { StageSidebar } from '../components/StageSidebar'
@@ -907,13 +908,13 @@ function ProjectWorkspace({ projectId }: { projectId: number }) {
               aria-pressed={sidebarOpen}
               aria-label={sidebarOpen ? 'Скрыть боковое меню' : 'Показать боковое меню'}
               title={sidebarOpen ? 'Скрыть боковое меню (Cmd/Ctrl+B)' : 'Показать боковое меню (Cmd/Ctrl+B)'}
-              className={`rounded-lg border px-2 py-1.5 text-sm leading-none transition-colors ${
+              className={`inline-flex h-7 w-8 shrink-0 items-center justify-center rounded-lg border p-0 transition-colors ${
                 sidebarOpen
                   ? 'border-indigo-200 bg-indigo-50 text-indigo-700 hover:bg-indigo-100'
                   : 'border-slate-300 bg-white text-slate-600 hover:bg-slate-50'
               }`}
             >
-              ☰
+              <MenuIcon />
             </button>
             <h2 className="truncate font-semibold">
               {activeCeremony ? (
