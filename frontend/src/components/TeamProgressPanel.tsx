@@ -11,6 +11,7 @@ import type {
   SprintArtifact,
 } from '../api/types'
 import { getStageReadiness } from '../readiness'
+import { CheckIcon } from './Icons'
 
 const CEREMONY_GUIDE: Record<
   Ceremony,
@@ -300,7 +301,9 @@ export function TeamProgressPanel({
                       : 'bg-slate-100 text-slate-500'
                 }`}
               >
-                {status === 'ready' ? '✓ ' : status === 'draft' ? '◐ ' : '○ '}
+                {status === 'ready' ? (
+                  <CheckIcon label="Готово" className="mr-1 size-3" />
+                ) : status === 'draft' ? '◐ ' : '○ '}
                 {s.title}
               </span>
             ))}

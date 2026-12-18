@@ -1,5 +1,6 @@
 import type { Ceremony, Project } from '../api/types'
 import { getStageReadiness } from '../readiness'
+import { CheckIcon } from './Icons'
 
 const CEREMONIES: { key: Ceremony; title: string; hint: string }[] = [
   { key: 'daily', title: 'Daily', hint: 'Синхронизация' },
@@ -34,7 +35,7 @@ export function StageSidebar({
           : stage.status === 'todo'
             ? ''
             : readiness.status === 'ready'
-              ? '✅'
+              ? <CheckIcon label="Готово" className="size-4 text-emerald-600" />
               : readiness.status === 'draft'
                 ? '◐'
                 : '○'
@@ -58,7 +59,7 @@ export function StageSidebar({
                     : 'text-slate-400'
               }`}
             >
-              <span className={`w-5 shrink-0 text-center ${iconStyle}`}>{icon}</span>
+              <span className={`flex w-5 shrink-0 items-center justify-center ${iconStyle}`}>{icon}</span>
               <span className="min-w-0 flex-1 truncate">{stage.title}</span>
             </button>
 
