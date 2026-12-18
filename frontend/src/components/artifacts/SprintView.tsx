@@ -7,6 +7,7 @@ import type {
   ProjectMetrics,
   SprintArtifact,
 } from '../../api/types'
+import { CheckIcon } from '../Icons'
 
 const fieldStyle = 'mt-1 block w-full rounded border border-slate-300 bg-white'
 
@@ -481,7 +482,7 @@ export function SprintView({
                           onClick={() => void copyBrief(item)}
                           className="rounded bg-violet-600 px-2.5 py-1.5 text-sm font-medium text-white hover:bg-violet-700"
                         >
-                          {copiedId === item.id ? 'Скопировано ✓' : 'Скопировать бриф'}
+                          {copiedId === item.id ? <>Скопировано <CheckIcon /></> : 'Скопировать бриф'}
                         </button>
                         <div className="space-y-1 border-t border-violet-200/70 pt-2">
                           <p className="font-medium text-violet-950">

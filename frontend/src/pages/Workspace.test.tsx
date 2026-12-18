@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { MemoryRouter, Routes, Route, useNavigate } from 'react-router-dom'
 import { Workspace } from './Workspace'
@@ -225,10 +225,10 @@ describe('Workspace request isolation', () => {
     fireEvent.click(screen.getByLabelText('Показать панель задач'))
     expect(await screen.findByRole('separator', { name: 'Изменить высоту панели задач и чата' })).toBeTruthy()
 
-    // Empty unlocked stage 'Цели' must show honest empty icon '○', not '✅'
+    // An empty unlocked stage must not display the ready checkmark.
     const goalsBtn = screen.getByRole('button', { name: /Цели/ })
     expect(goalsBtn.textContent).toContain('○')
-    expect(goalsBtn.textContent).not.toContain('✅')
+    expect(within(goalsBtn).queryByRole('img', { name: 'Готово' })).toBeNull()
   })
 
   it('inserts and deduplicates a system notice in chat when switching mode', async () => {
